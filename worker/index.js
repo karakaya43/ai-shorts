@@ -54,7 +54,7 @@ async function createVideo(request, env) {
     if (
       typeof body.firstFrameImage !== "string" ||
       body.firstFrameImage.length > 900000 ||
-      !/^data:image\\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(body.firstFrameImage)
+      !/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(body.firstFrameImage)
     ) {
       return json({ error: "Önceki sahnenin referans karesi geçersiz veya çok büyük." }, 400);
     }
