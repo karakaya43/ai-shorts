@@ -193,7 +193,7 @@ async function checkServiceHealth(){
  try{
   const response=await fetch("/api/health",{cache:"no-store"});
   const data=await response.json();
-  if(response.ok && data.tokenConfigured && data.databaseConfigured && data.accountApi){
+  if(response.ok && data.tokenConfigured && data.databaseConfigured && data.schemaReady && data.accountApi){
    indicator.textContent=lang==="tr"?"● AI servisi ve veritabanı bağlantısı yapılandırılmış":"● AI service and database are configured";
    indicator.style.color="#86efac";
   }else{
