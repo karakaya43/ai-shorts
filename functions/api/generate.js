@@ -7,7 +7,14 @@ export async function onRequestPost({request,env}){
  const styles={realistic:"photorealistic",cinematic:"cinematic",anime:"anime style",cartoon:"cartoon animation",documentary:"documentary style"};
  const formats={"9:16":"vertical 9:16 composition","16:9":"widescreen 16:9 composition","1:1":"square 1:1 composition"};
  const fullPrompt=[prompt,styles[body.style]||"cinematic",formats[body.format]||formats["9:16"]].join(", ");
- const response=await fetch("https://api.replicate.com/v1/models/minimax/video-01/predictions",{method:"POST",headers:{"Authorization":"Bearer "+env.REPLICATE_API_TOKEN,"Content-Type":"application/json","Prefer":"wait=1"},body:JSON.stringify({input:{prompt:fullPrompt,prompt_optimizer:true}})});
+ const input={prompt:fullPrompt,prompt_optimizer:true};
+ if(body.firstFrameImage!==undefined){
+  if(typeof body.firstFrameImage!=="string"||body.firstFrameImage.length>900000||!/^data:image\\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(body.firstFrameImage)){
+   return json({error:"Önceki sahnenin referans karesi geçersiz veya çok büyük."},400);
+  }
+  input.first_frame_image=body.firstFrameImage;
+ }
+ const response=await fetch("https://api.replicate.com/v1/models/minimax/video-01/predictions",{method:"POST",headers:{"Authorization":"Bearer "+env.REPLICATE_API_TOKEN,"Content-Type":"application/json","Prefer":"wait=1"},body:JSON.stringify({input})});
  const data=await response.json().catch(()=>({}));
  if(!response.ok)return json({error:data.detail||data.error||"AI sağlayıcısı isteği reddetti."},response.status);
  return json({id:data.id,status:data.status});
