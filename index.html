@@ -1,1 +1,150 @@
 
+
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#090914">
+<title>AI SHORTS - Yapay Zeka Video</title>
+<style>
+*{box-sizing:border-box}
+body{
+ margin:0;background:#090914;color:white;
+ font-family:Arial,sans-serif;min-height:100vh;
+}
+header{
+ padding:22px 18px;border-bottom:1px solid #29243f;
+ display:flex;justify-content:space-between;align-items:center;
+}
+.logo{font-size:25px;font-weight:900;color:#a78bfa}
+.logo span{color:white}
+button,select,textarea{
+ font:inherit;
+}
+.lang{
+ background:#211b35;color:white;border:1px solid #514078;
+ padding:10px 14px;border-radius:10px;
+}
+main{max-width:850px;margin:auto;padding:35px 18px}
+h1{font-size:35px;margin-bottom:10px}
+.subtitle{color:#aaa6bd;line-height:1.6}
+.panel{
+ background:#151326;border:1px solid #30294b;
+ border-radius:18px;padding:22px;margin-top:25px;
+}
+label{display:block;margin:17px 0 9px;font-weight:bold}
+textarea,select{
+ width:100%;background:#0d0b19;color:white;
+ border:1px solid #44375f;border-radius:11px;
+ padding:14px;outline:none;
+}
+textarea{height:125px;resize:vertical}
+select{min-height:48px}
+.generate{
+ width:100%;margin-top:22px;padding:16px;
+ border:0;border-radius:12px;
+ background:linear-gradient(100deg,#713cf3,#a855f7);
+ color:white;font-weight:bold;font-size:17px;
+}
+.generate:active{opacity:.8}
+.output{
+ margin-top:22px;padding:20px;
+ border:1px dashed #594783;border-radius:14px;
+ color:#bbb;text-align:center;min-height:110px;
+}
+.status{color:#a78bfa;font-size:13px;margin-top:15px}
+footer{text-align:center;color:#77718e;padding:30px;font-size:13px}
+</style>
+</head>
+<body>
+<header>
+ <div class="logo">AI <span>SHORTS</span></div>
+ <select class="lang" id="language" onchange="changeLang()">
+  <option value="tr">Türkçe</option>
+  <option value="en">English</option>
+ </select>
+</header>
+
+<main>
+ <h1 id="heading">Hayalindeki videoyu oluştur.</h1>
+ <p class="subtitle" id="subtitle">
+ Yapay zeka ile kısa videolarını kolayca tasarla.
+ Fikrini yaz, ayarlarını seç ve videonu oluşturmaya hazırlan.
+ </p>
+
+ <section class="panel">
+  <label id="promptLabel">Video fikrin nedir?</label>
+  <textarea id="prompt" placeholder="Örneğin: Gelecekte İstanbul'da geçen sinematik bir hikaye..."></textarea>
+
+  <label id="durationLabel">Video süresi</label>
+  <select id="duration">
+   <option value="15">15 saniye</option>
+   <option value="30">30 saniye</option>
+   <option value="60">60 saniye</option>
+  </select>
+
+  <label id="styleLabel">Video tarzı</label>
+  <select id="style">
+   <option value="realistic">Gerçekçi</option>
+   <option value="cinematic">Sinematik</option>
+   <option value="anime">Anime</option>
+   <option value="cartoon">Çizgi film</option>
+   <option value="documentary">Belgesel</option>
+  </select>
+
+  <label id="formatLabel">Video formatı</label>
+  <select id="format">
+   <option value="9:16">Dikey (9:16)</option>
+   <option value="16:9">Yatay (16:9)</option>
+   <option value="1:1">Kare (1:1)</option>
+  </select>
+
+  <button class="generate" id="generate" onclick="generateVideo()">
+   ✨ Video Oluştur
+  </button>
+
+  <div class="output" id="output">
+   <div style="font-size:32px">🎬</div>
+   <p id="outputText">Oluşturduğun videolar burada görünecek.</p>
+   <div id="status" class="status"></div>
+  </div>
+ </section>
+</main>
+
+<footer>AI SHORTS © 2026 · Yapay Zeka Video Platformu</footer>
+
+<script>
+let lang="tr";
+
+function changeLang(){
+ lang=document.getElementById("language").value;
+ const en=lang==="en";
+ document.documentElement.lang=lang;
+ document.getElementById("heading").textContent=
+ en?"Create the video of your dreams.":"Hayalindeki videoyu oluştur.";
+ document.getElementById("subtitle").textContent=
+ en?"Create short videos easily with AI.":"Yapay zeka ile kısa videolarını kolayca tasarla.";
+ document.getElementById("promptLabel").textContent=en?"Describe your video":"Video fikrin nedir?";
+ document.getElementById("durationLabel").textContent=en?"Video duration":"Video süresi";
+ document.getElementById("styleLabel").textContent=en?"Video style":"Video tarzı";
+ document.getElementById("formatLabel").textContent=en?"Video format":"Video formatı";
+ document.getElementById("generate").textContent=en?"✨ Generate Video":"✨ Video Oluştur";
+ document.getElementById("outputText").textContent=en?"Your videos will appear here.":"Oluşturduğun videolar burada görünecek.";
+ document.getElementById("prompt").placeholder=en?"Describe your video idea...":"Örneğin: Gelecekte İstanbul'da geçen sinematik bir hikaye...";
+}
+
+function generateVideo(){
+ const prompt=document.getElementById("prompt").value.trim();
+ const status=document.getElementById("status");
+ if(!prompt){
+  status.textContent=lang==="tr"?"Önce video fikrini yazmalısın.":"Please enter your video idea first.";
+  return;
+ }
+ status.textContent=lang==="tr"
+ ?"Arayüz hazır! Gerçek video üretimi için AI servis bağlantısı gerekiyor."
+ :"Interface ready! An AI service connection is required for video generation.";
+}
+</script>
+</body>
+</html>
