@@ -54,12 +54,18 @@ select{min-height:48px}
  color:#bbb;text-align:center;min-height:110px;
 }
 .status{color:#a78bfa;font-size:13px;margin-top:15px}
+.account-panel{background:#151326;border:1px solid #30294b;border-radius:16px;padding:18px;margin:22px 0}
+.account-panel input{width:100%;background:#0d0b19;color:white;border:1px solid #44375f;border-radius:10px;padding:13px;margin:7px 0}
+.account-actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:10px}
+.account-actions button{background:#332653;color:white;border:1px solid #594783;border-radius:9px;padding:11px 14px}
+.account-status{font-size:13px;color:#c4b5fd;margin-top:10px;line-height:1.5}
 footer{text-align:center;color:#77718e;padding:30px;font-size:13px}
 </style>
 </head>
 <body>
 <header>
  <div class="logo">AI <span>SHORTS</span></div>
+ <button type="button" class="lang" onclick="document.getElementById('accountPanel').scrollIntoView({behavior:'smooth'})">Hesabım</button>
  <select class="lang" id="language" onchange="changeLang()">
   <option value="tr">Türkçe</option>
   <option value="en">English</option>
@@ -73,6 +79,18 @@ footer{text-align:center;color:#77718e;padding:30px;font-size:13px}
  Fikrini yaz, ayarlarını seç ve videonu oluşturmaya hazırlan.
  </p>
  <p class="subtitle" id="serviceHealth" role="status" aria-live="polite">Video servisi kontrol ediliyor...</p>
+ <section class="account-panel" id="accountPanel">
+  <strong id="accountTitle">Üyelik / Hesap</strong>
+  <p class="subtitle" id="accountDescription">Ücretsiz hesap oluştur veya hesabına giriş yap.</p>
+  <input id="accountEmail" type="email" autocomplete="email" placeholder="E-posta adresi">
+  <input id="accountPassword" type="password" autocomplete="current-password" minlength="10" placeholder="Şifre (en az 10 karakter)">
+  <div class="account-actions">
+   <button type="button" onclick="accountAction('register')" id="registerButton">Ücretsiz kayıt ol</button>
+   <button type="button" onclick="accountAction('login')" id="loginButton">Giriş yap</button>
+   <button type="button" onclick="accountAction('logout')" id="logoutButton" hidden>Çıkış yap</button>
+  </div>
+  <div class="account-status" id="accountStatus" role="status" aria-live="polite">Hesap sistemi kontrol ediliyor...</div>
+ </section>
 
  <section class="panel">
   <label id="promptLabel">Video fikrin nedir?</label>
@@ -126,6 +144,44 @@ footer{text-align:center;color:#77718e;padding:30px;font-size:13px}
 let lang="tr";
 let generatedSceneUrls=[];
 let mergedVideoUrl=null;
+
+async function refreshAccount(){
+ const label=document.getElementById("accountStatus");
+ try{
+  const response=await fetch("/api/auth/me",{cache:"no-store",credentials:"same-origin"});
+  const data=await response.json();
+  if(!response.ok)throw new Error(data.error||"Hesap servisi kullanılamıyor.");
+  if(data.user){
+   label.textContent=(lang==="tr"?"Giriş yapıldı: ":"Signed in: ")+data.user.email+" · "+String(data.user.plan||"free").toUpperCase();
+   document.getElementById("registerButton").hidden=true;
+   document.getElementById("loginButton").hidden=true;
+   document.getElementById("logoutButton").hidden=false;
+  }else{
+   label.textContent=lang==="tr"?"Henüz giriş yapılmadı. Ücretsiz hesap oluşturabilirsin.":"Not signed in. You can create a free account.";
+   document.getElementById("registerButton").hidden=false;
+   document.getElementById("loginButton").hidden=false;
+   document.getElementById("logoutButton").hidden=true;
+  }
+ }catch(error){
+  label.textContent=(lang==="tr"?"Hesap altyapısı: ":"Account setup: ")+error.message;
+ }
+}
+async function accountAction(action){
+ const label=document.getElementById("accountStatus");
+ const email=document.getElementById("accountEmail").value.trim();
+ const password=document.getElementById("accountPassword").value;
+ try{
+  label.textContent=lang==="tr"?"İşlem yapılıyor...":"Working...";
+  const options={method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"}};
+  if(action!=="logout")options.body=JSON.stringify({email,password});
+  const response=await fetch("/api/auth/"+action,options);
+  const data=await response.json();
+  if(!response.ok)throw new Error(data.error||"İşlem tamamlanamadı.");
+  if(action==="logout")label.textContent=lang==="tr"?"Çıkış yapıldı.":"Signed out.";
+  else document.getElementById("accountPassword").value="";
+  await refreshAccount();
+ }catch(error){label.textContent=(lang==="tr"?"Hata: ":"Error: ")+error.message;}
+}
 
 async function checkServiceHealth(){
  const indicator=document.getElementById("serviceHealth");
