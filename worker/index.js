@@ -120,14 +120,91 @@ async function getVideoStatus(id, env) {
   });
 }
 
-export default {
+
+const bytesToHex = (bytes) => Array.from(new Uint8Array(bytes), b => b.toString(16).padStart(2, "0")).join("");
+const randomHex = (length = 32) => {
+  const bytes = new Uint8Array(length);
+  crypto.getRandomValues(bytes);
+  return bytesToHex(bytes);
+};
+async function sha256Hex(value) {
+  return bytesToHex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value)));
+}
+async function passwordHash(password, saltHex) {
+  const salt = Uint8Array.from(saltHex.match(/.{2}/g), x => parseInt(x, 16));
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(password), "PBKDF2", false, ["deriveBits"]);
+  const bits = await crypto.subtle.deriveBits({name:"PBKDF2",salt,iterations:120000,hash:"SHA-256"}, key, 256);
+  return bytesToHex(bits);
+}
+function sessionCookie(token, maxAge) {
+  return "__Host-ai_shorts_session=" + token + "; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=" + maxAge;
+}
+function readSessionCookie(request) {
+  const cookie = request.headers.get("Cookie") || "";
+  const match = cookie.match(/(?:^|;\\s*)__Host-ai_shorts_session=([a-f0-9]{64})(?:;|$)/);
+  return match ? match[1] : null;
+}
+function authJson(data, status=200, headers={}) {
+  return new Response(JSON.stringify(data), {status,headers:{"Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store",...headers}});
+}
+async function authRoute(request, env, pathname) {
+  if (!env.DB) return authJson({error:"Cloudflare D1 veritabanı henüz bağlanmamış. DB binding ve database/schema.sql kurulmalı."},503);
+  const origin=request.headers.get("Origin");
+  if (origin && new URL(origin).origin !== new URL(request.url).origin) return authJson({error:"İstek kaynağı doğrulanamadı."},403);
+  if (pathname==="/api/auth/register" && request.method==="POST") {
+    let body; try { body=await request.json(); } catch { return authJson({error:"Geçersiz istek."},400); }
+    const email=typeof body.email==="string"?body.email.trim().toLowerCase():"";
+    const password=typeof body.password==="string"?body.password:"";
+    if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email) || email.length>254) return authJson({error:"Geçerli bir e-posta adresi gir."},400);
+    if (password.length<10 || password.length>128) return authJson({error:"Şifre 10-128 karakter olmalı."},400);
+    const id=crypto.randomUUID(), salt=randomHex(16), hash=await passwordHash(password,salt);
+    try {
+      await env.DB.prepare("INSERT INTO users (id,email,password_hash,password_salt) VALUES (?,?,?,?)").bind(id,email,hash,salt).run();
+      await env.DB.prepare("INSERT INTO subscriptions (id,user_id,plan,status) VALUES (?,?,?,?)").bind(crypto.randomUUID(),id,"free","active").run();
+    } catch (error) {
+      if (String(error).toLowerCase().includes("unique")) return authJson({error:"Bu e-posta adresi zaten kayıtlı."},409);
+      return authJson({error:"Hesap oluşturulamadı. Veritabanı tablolarını kontrol et."},500);
+    }
+    const token=randomHex(32), tokenHash=await sha256Hex(token);
+    const expires=new Date(Date.now()+30*24*60*60*1000).toISOString();
+    await env.DB.prepare("INSERT INTO sessions (id,user_id,expires_at) VALUES (?,?,?)").bind(tokenHash,id,expires).run();
+    return authJson({user:{id,email,plan:"free"},message:"Hesap oluşturuldu."},201,{"Set-Cookie":sessionCookie(token,30*24*60*60)});
+  }
+  if (pathname==="/api/auth/login" && request.method==="POST") {
+    let body; try { body=await request.json(); } catch { return authJson({error:"Geçersiz istek."},400); }
+    const email=typeof body.email==="string"?body.email.trim().toLowerCase():"";
+    const password=typeof body.password==="string"?body.password:"";
+    const user=await env.DB.prepare("SELECT id,email,password_hash,password_salt FROM users WHERE email=? COLLATE NOCASE").bind(email).first();
+    if (!user || !password || await passwordHash(password,user.password_salt)!==user.password_hash) return authJson({error:"E-posta veya şifre hatalı."},401);
+    const token=randomHex(32), tokenHash=await sha256Hex(token);
+    const expires=new Date(Date.now()+30*24*60*60*1000).toISOString();
+    await env.DB.prepare("INSERT INTO sessions (id,user_id,expires_at) VALUES (?,?,?)").bind(tokenHash,user.id,expires).run();
+    const sub=await env.DB.prepare("SELECT plan,status FROM subscriptions WHERE user_id=? ORDER BY created_at DESC LIMIT 1").bind(user.id).first();
+    return authJson({user:{id:user.id,email:user.email,plan:sub?.plan||"free",subscriptionStatus:sub?.status||"active"}},200,{"Set-Cookie":sessionCookie(token,30*24*60*60)});
+  }
+  if (pathname==="/api/auth/me" && request.method==="GET") {
+    const token=readSessionCookie(request);
+    if (!token) return authJson({user:null},200);
+    const tokenHash=await sha256Hex(token);
+    const row=await env.DB.prepare("SELECT u.id,u.email,u.role,s.plan,s.status FROM sessions x JOIN users u ON u.id=x.user_id LEFT JOIN subscriptions s ON s.user_id=u.id WHERE x.id=? AND x.expires_at>datetime('now') ORDER BY s.created_at DESC LIMIT 1").bind(tokenHash).first();
+    return authJson({user:row?{id:row.id,email:row.email,role:row.role,plan:row.plan||"free",subscriptionStatus:row.status||"active"}:null});
+  }
+  if (pathname==="/api/auth/logout" && request.method==="POST") {
+    const token=readSessionCookie(request);
+    if (token) await env.DB.prepare("DELETE FROM sessions WHERE id=?").bind(await sha256Hex(token)).run();
+    return authJson({ok:true},200,{"Set-Cookie":sessionCookie("",0)});
+  }
+  return authJson({error:"Bulunamadı."},404);
+}
+
+\nexport default {
   async fetch(request, env) {
     const url = new URL(request.url);
 
-    if (url.pathname === "/api/health" && request.method === "GET") {
+    if (url.pathname.startsWith("/api/auth/")) {\n      try { return await authRoute(request, env, url.pathname); }\n      catch { return authJson({error:"Hesap işlemi sırasında sunucu hatası oluştu."},500); }\n    }\n\n    if (url.pathname === "/api/health" && request.method === "GET") {
       return json({
         worker: "ai-shorts",
-        tokenConfigured: Boolean(env.REPLICATE_API_TOKEN)
+        tokenConfigured: Boolean(env.REPLICATE_API_TOKEN),\n        databaseConfigured: Boolean(env.DB),\n        accountApi: Boolean(env.DB)
       });
     }
 
