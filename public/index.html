@@ -81,7 +81,7 @@ footer{text-align:center;color:#77718e;padding:30px;font-size:13px}
   <select id="duration" disabled>
    <option value="6">6 saniye</option>
   </select>
-  <p class="subtitle" id="durationNote">Ücretsiz deneme modelinde klip süresi sabit 6 saniyedir.</p>
+  <p class="subtitle" id="durationNote">Bu model tek seferde yaklaşık 6 saniyelik klip üretir. Daha uzun süre seçimi için sahneleri birleştirme özelliği ayrıca kurulacak.</p>
 
   <label id="styleLabel">Video tarzı</label>
   <select id="style">
@@ -126,7 +126,7 @@ function changeLang(){
  en?"Create short videos easily with AI.":"Yapay zeka ile kısa videolarını kolayca tasarla.";
  document.getElementById("promptLabel").textContent=en?"Describe your video":"Video fikrin nedir?";
  document.getElementById("durationLabel").textContent=en?"Video duration":"Video süresi";
- document.getElementById("durationNote").textContent=en?"This trial model generates fixed 6-second clips.":"Ücretsiz deneme modelinde klip süresi sabit 6 saniyedir.";
+ document.getElementById("durationNote").textContent=en?"This model generates clips of about 6 seconds per request. Longer durations require scene chaining, which is not enabled yet.":"Bu model tek seferde yaklaşık 6 saniyelik klip üretir. Daha uzun süre seçimi için sahneleri birleştirme özelliği ayrıca kurulacak.";
  document.getElementById("styleLabel").textContent=en?"Video style":"Video tarzı";
  document.getElementById("formatLabel").textContent=en?"Video format":"Video formatı";
  document.getElementById("generate").textContent=en?"✨ Generate Video":"✨ Video Oluştur";
@@ -164,7 +164,14 @@ async function generateVideo(){
   if(!url) throw new Error("Video adresi alınamadı.");
   let player=output.querySelector("video");
   if(!player){player=document.createElement("video");player.controls=true;player.playsInline=true;player.style="width:100%;max-width:100%;border-radius:12px;margin-top:12px";output.appendChild(player);}
+  player.preload="metadata";
+  player.onloadedmetadata=()=>{
+   const actual=Number.isFinite(player.duration)?Math.round(player.duration*10)/10:null;
+   if(actual!==null) status.textContent=(lang==="tr"?"Tamamlandı. Gerçek video süresi: ":"Completed. Actual video duration: ")+actual+(lang==="tr"?" saniye.":" seconds.");
+  };
+  player.onerror=()=>{status.textContent=lang==="tr"?"Video yüklendi ancak süre bilgisi okunamadı.":"Video loaded, but duration metadata could not be read.";};
   player.src=url;
+  player.load();
   document.getElementById("outputText").textContent=lang==="tr"?"Videon hazır!":"Your video is ready!";
   let link=output.querySelector("a");
   if(!link){link=document.createElement("a");link.style="display:block;color:#c4b5fd;margin-top:12px";link.target="_blank";link.rel="noopener";output.appendChild(link);}
