@@ -7,5 +7,12 @@
     "directory": "./public",
     "binding": "ASSETS",
     "run_worker_first": true
-  }
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "aishorts-db-k43",
+      "database_id": "85556fee-a68d-4d8a-993b-1bca22530a77"
+    }
+  ]
 }
