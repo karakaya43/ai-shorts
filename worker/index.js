@@ -1,0 +1,129 @@
+const json = (data, status = 200) =>
+  new Response(JSON.stringify(data), {
+    status,
+    headers: {
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "no-store"
+    }
+  });
+
+const styles = {
+  realistic: "photorealistic",
+  cinematic: "cinematic",
+  anime: "anime style",
+  cartoon: "cartoon animation",
+  documentary: "documentary style"
+};
+
+const formats = {
+  "9:16": "vertical 9:16 composition",
+  "16:9": "widescreen 16:9 composition",
+  "1:1": "square 1:1 composition"
+};
+
+async function createVideo(request, env) {
+  if (!env.REPLICATE_API_TOKEN) {
+    return json({ error: "Cloudflare ayarı eksik: REPLICATE_API_TOKEN gizli anahtarını ekleyin." }, 503);
+  }
+
+  let body;
+  try {
+    body = await request.json();
+  } catch {
+    return json({ error: "Geçersiz JSON isteği." }, 400);
+  }
+
+  const prompt = typeof body.prompt === "string" ? body.prompt.trim() : "";
+  if (!prompt || prompt.length > 1200) {
+    return json({ error: "Video açıklaması 1-1200 karakter arasında olmalı." }, 400);
+  }
+
+  const duration = Number(body.duration);
+  if (![15, 30, 60].includes(duration)) {
+    return json({ error: "Video süresi 15, 30 veya 60 saniye olmalı." }, 400);
+  }
+
+  const fullPrompt = [
+    prompt,
+    styles[body.style] || styles.realistic,
+    formats[body.format] || formats["9:16"],
+    "Create a coherent short video."
+  ].join(", ");
+
+  const upstream = await fetch("https://api.replicate.com/v1/models/minimax/video-01/predictions", {
+    method: "POST",
+    headers: {
+      "Authorization": "Bearer " + env.REPLICATE_API_TOKEN,
+      "Content-Type": "application/json",
+      "Prefer": "wait=1"
+    },
+    body: JSON.stringify({
+      input: {
+        prompt: fullPrompt,
+        prompt_optimizer: true
+      }
+    })
+  });
+
+  const data = await upstream.json().catch(() => ({}));
+  if (!upstream.ok) {
+    return json({
+      error: data.detail || data.error || "Video sağlayıcısı isteği reddetti.",
+      provider_status: upstream.status
+    }, 502);
+  }
+
+  if (!data.id) return json({ error: "AI servisi üretim kimliği döndürmedi." }, 502);
+  return json({ id: data.id, status: data.status || "starting" }, 202);
+}
+
+async function getVideoStatus(id, env) {
+  if (!env.REPLICATE_API_TOKEN) {
+    return json({ error: "REPLICATE_API_TOKEN gizli anahtarı tanımlanmamış." }, 503);
+  }
+
+  if (!/^[a-zA-Z0-9_-]{6,100}$/.test(id)) {
+    return json({ error: "Geçersiz üretim kimliği." }, 400);
+  }
+
+  const upstream = await fetch("https://api.replicate.com/v1/predictions/" + encodeURIComponent(id), {
+    headers: { "Authorization": "Bearer " + env.REPLICATE_API_TOKEN }
+  });
+
+  const data = await upstream.json().catch(() => ({}));
+  if (!upstream.ok) {
+    return json({ error: data.detail || "Video durumu alınamadı." }, 502);
+  }
+
+  return json({
+    id: data.id,
+    status: data.status,
+    output: data.output || null,
+    error: data.error || null
+  });
+}
+
+export default {
+  async fetch(request, env) {
+    const url = new URL(request.url);
+
+    if (url.pathname === "/api/generate" && request.method === "POST") {
+      try {
+        return await createVideo(request, env);
+      } catch {
+        return json({ error: "Video isteği işlenirken sunucu hatası oluştu." }, 500);
+      }
+    }
+
+    const statusMatch = url.pathname.match(/^\/api\/status\/([^/]+)$/);
+    if (statusMatch && request.method === "GET") {
+      try {
+        return await getVideoStatus(decodeURIComponent(statusMatch[1]), env);
+      } catch {
+        return json({ error: "Video durumu kontrol edilirken sunucu hatası oluştu." }, 500);
+      }
+    }
+
+    return env.ASSETS.fetch(request);
+  }
+};
