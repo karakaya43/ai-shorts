@@ -124,6 +124,8 @@ footer{text-align:center;color:#77718e;padding:30px;font-size:13px}
 
 <script>
 let lang="tr";
+let generatedSceneUrls=[];
+let mergedVideoUrl=null;
 
 async function checkServiceHealth(){
  const indicator=document.getElementById("serviceHealth");
@@ -193,6 +195,67 @@ async function extractLastFrame(videoUrl){
  return frame;
 }
 
+
+async function mergeGeneratedScenes(){
+ const status=document.getElementById("status");
+ const results=document.getElementById("sceneResults");
+ const button=results?.querySelector("button");
+ if(generatedSceneUrls.length<2){status.textContent=lang==="tr"?"Birleştirmek için en az iki sahne gerekli.":"At least two scenes are required.";return;}
+ if(button)button.disabled=true;
+ try{
+  status.textContent=lang==="tr"?"MP4 birleştirme motoru yükleniyor...":"Loading MP4 merge engine...";
+  const {FFmpeg}=await import("https://cdn.jsdelivr.net/npm/@ffmpeg/ffmpeg@0.12.10/dist/esm/index.js");
+  const {toBlobURL}=await import("https://cdn.jsdelivr.net/npm/@ffmpeg/util@0.12.2/dist/esm/index.js");
+  const base="https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.6/dist/umd";
+  const ffmpeg=new FFmpeg();
+  ffmpeg.on("progress",({progress})=>{
+   status.textContent=(lang==="tr"?"MP4 hazırlanıyor: ":"Building MP4: ")+Math.round(progress*100)+"%";
+  });
+  await ffmpeg.load({
+   coreURL:await toBlobURL(base+"/ffmpeg-core.js","text/javascript"),
+   wasmURL:await toBlobURL(base+"/ffmpeg-core.wasm","application/wasm")
+  });
+  const list=[];
+  for(let i=0;i<generatedSceneUrls.length;i++){
+   status.textContent=(lang==="tr"?"Sahneler indiriliyor: ":"Downloading scenes: ")+(i+1)+"/"+generatedSceneUrls.length;
+   const response=await fetch(generatedSceneUrls[i]);
+   if(!response.ok)throw new Error(lang==="tr"?"Video dosyası indirilemedi.":"Could not download a scene.");
+   const bytes=new Uint8Array(await response.arrayBuffer());
+   const name="scene"+i+".mp4";
+   await ffmpeg.writeFile(name,bytes);
+   list.push("file '"+name+"'");
+  }
+  await ffmpeg.writeFile("list.txt",new TextEncoder().encode(list.join("\n")));
+  status.textContent=lang==="tr"?"Sahneler birleştiriliyor...":"Merging scenes...";
+  let exitCode=await ffmpeg.exec(["-f","concat","-safe","0","-i","list.txt","-c","copy","merged.mp4"]);
+  if(exitCode!==0){
+   exitCode=await ffmpeg.exec(["-f","concat","-safe","0","-i","list.txt","-c:v","libx264","-preset","ultrafast","-crf","27","-c:a","aac","merged.mp4"]);
+  }
+  if(exitCode!==0)throw new Error(lang==="tr"?"MP4 birleştirme başarısız oldu.":"MP4 merge failed.");
+  const output=await ffmpeg.readFile("merged.mp4");
+  if(mergedVideoUrl)URL.revokeObjectURL(mergedVideoUrl);
+  mergedVideoUrl=URL.createObjectURL(new Blob([output.buffer],{type:"video/mp4"}));
+  const card=document.createElement("section");
+  card.style="padding:14px;background:#0d0b19;border:1px solid #8b5cf6;border-radius:12px;margin-top:16px";
+  const title=document.createElement("strong");
+  title.textContent=lang==="tr"?"Tamamlanmış MP4 video":"Final MP4 video";
+  const video=document.createElement("video");
+  video.controls=true;video.playsInline=true;video.src=mergedVideoUrl;
+  video.style="display:block;width:100%;border-radius:10px;margin-top:10px";
+  const link=document.createElement("a");
+  link.href=mergedVideoUrl;link.download="ai-shorts-video.mp4";
+  link.textContent=lang==="tr"?"⬇️ MP4 videoyu indir":"⬇️ Download MP4";
+  link.style="display:block;color:#c4b5fd;margin-top:12px";
+  card.append(title,video,link);
+  results.appendChild(card);
+  status.textContent=lang==="tr"?"Birleştirme tamamlandı. MP4 dosyan hazır.":"Merge complete. Your MP4 is ready.";
+ }catch(error){
+  status.textContent=(lang==="tr"?"Birleştirme hatası: ":"Merge error: ")+error.message;
+ }finally{
+  if(button)button.disabled=false;
+ }
+}
+
 async function generateVideo(){
  const rawPrompt=document.getElementById("prompt").value.trim();
  const status=document.getElementById("status");
@@ -214,6 +277,8 @@ async function generateVideo(){
  }
  if(sceneCount>1 && !confirm(lang==="tr"?`${sceneCount} ayrı video üretilecek. Her sahne Replicate kredisi kullanır. Devam edilsin mi?`:`${sceneCount} separate videos will be generated. Each scene uses Replicate credits. Continue?`)) return;
  button.disabled=true;
+ generatedSceneUrls=[];
+ if(mergedVideoUrl){URL.revokeObjectURL(mergedVideoUrl);mergedVideoUrl=null;}
  const previousResults=output.querySelector("#sceneResults");
  if(previousResults) previousResults.remove();
  const results=document.createElement("div");
@@ -245,6 +310,7 @@ async function generateVideo(){
    if(!result||result.status!=="succeeded") throw new Error(lang==="tr"?"Üretim zaman aşımına uğradı; biraz sonra tekrar kontrol et.":"Rendering timed out; check again later.");
    const url=Array.isArray(result.output)?result.output[0]:result.output;
    if(!url) throw new Error("Video adresi alınamadı.");
+   generatedSceneUrls.push(url);
    if(index<scenes.length-1){
     status.textContent=lang==="tr"?`Sahne ${sceneNumber}: sonraki sahne için son kare hazırlanıyor...`:`Scene ${sceneNumber}: preparing the final frame for the next scene...`;
     previousFrame=await extractLastFrame(url);
@@ -265,7 +331,15 @@ async function generateVideo(){
    results.appendChild(card);
   }
   document.getElementById("outputText").textContent=lang==="tr"?"Üretilen sahneler hazır!":"Your scenes are ready!";
-  status.textContent=lang==="tr"?(scenes.length>1?"Tüm sahneler tamamlandı ve önceki sahnelerin son kareleri referans olarak kullanıldı. Klipler ayrı dosyalardır; MP4 birleştirme henüz etkin değil.":"Video üretimi tamamlandı."):(scenes.length>1?"All scenes completed using previous-scene final-frame references. Clips remain separate; MP4 merging is not enabled yet.":"Video generation completed.");
+  status.textContent=lang==="tr"?(scenes.length>1?"Tüm sahneler tamamlandı ve önceki sahnelerin son kareleri referans olarak kullanıldı.":"Video üretimi tamamlandı."):(scenes.length>1?"All scenes completed using previous-scene final-frame references.":"Video generation completed.");
+  if(scenes.length>1){
+   const mergeButton=document.createElement("button");
+   mergeButton.type="button";
+   mergeButton.textContent=lang==="tr"?"🎞️ Sahneleri tek MP4 olarak birleştir":"🎞️ Merge scenes into one MP4";
+   mergeButton.style="width:100%;margin-top:16px;padding:14px;border:0;border-radius:10px;background:#7c3aed;color:white;font-weight:bold";
+   mergeButton.onclick=mergeGeneratedScenes;
+   results.appendChild(mergeButton);
+  }
  }catch(error){
   status.textContent=(lang==="tr"?"Hata: ":"Error: ")+error.message;
  }finally{button.disabled=false;}
