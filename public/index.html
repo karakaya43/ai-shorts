@@ -127,6 +127,10 @@ function changeLang(){
  en?"Create short videos easily with AI.":"Yapay zeka ile kısa videolarını kolayca tasarla.";
  document.getElementById("promptLabel").textContent=en?"Describe your video":"Video fikrin nedir?";
  document.getElementById("durationLabel").textContent=en?"Video duration":"Video süresi";
+ const durationSelect=document.getElementById("duration");
+ durationSelect.options[0].text=en?"5 seconds":"5 saniye";
+ durationSelect.options[1].text=en?"10 seconds":"10 saniye";
+ durationSelect.options[2].text=en?"15 seconds":"15 saniye";
  document.getElementById("styleLabel").textContent=en?"Video style":"Video tarzı";
  document.getElementById("formatLabel").textContent=en?"Video format":"Video formatı";
  document.getElementById("generate").textContent=en?"✨ Generate Video":"✨ Video Oluştur";
