@@ -254,11 +254,22 @@ export default {
     }
 
     if (url.pathname === "/api/health" && request.method === "GET") {
+      let databaseReady = false;
+      if (env.DB) {
+        try {
+          await env.DB.prepare("SELECT id FROM users LIMIT 1").first();
+          await env.DB.prepare("SELECT free_seconds_used FROM video_usage LIMIT 1").first();
+          databaseReady = true;
+        } catch {
+          databaseReady = false;
+        }
+      }
       return json({
         worker: "ai-shorts",
         tokenConfigured: Boolean(env.REPLICATE_API_TOKEN),
         databaseConfigured: Boolean(env.DB),
-        accountApi: Boolean(env.DB)
+        schemaReady: databaseReady,
+        accountApi: Boolean(env.DB) && databaseReady
       });
     }
 
