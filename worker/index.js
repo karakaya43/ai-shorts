@@ -107,6 +107,13 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
 
+    if (url.pathname === "/api/health" && request.method === "GET") {
+      return json({
+        worker: "ai-shorts",
+        replicateTokenConfigured: Boolean(env.REPLICATE_API_TOKEN)
+      });
+    }
+
     if (url.pathname === "/api/generate" && request.method === "POST") {
       try {
         return await createVideo(request, env);
