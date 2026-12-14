@@ -79,9 +79,9 @@ footer{text-align:center;color:#77718e;padding:30px;font-size:13px}
 
   <label id="durationLabel">Video süresi</label>
   <select id="duration">
+   <option value="5">5 saniye</option>
+   <option value="10">10 saniye</option>
    <option value="15">15 saniye</option>
-   <option value="30">30 saniye</option>
-   <option value="60">60 saniye</option>
   </select>
 
   <label id="styleLabel">Video tarzı</label>
@@ -127,6 +127,10 @@ function changeLang(){
  en?"Create short videos easily with AI.":"Yapay zeka ile kısa videolarını kolayca tasarla.";
  document.getElementById("promptLabel").textContent=en?"Describe your video":"Video fikrin nedir?";
  document.getElementById("durationLabel").textContent=en?"Video duration":"Video süresi";
+ const durationSelect=document.getElementById("duration");
+ durationSelect.options[0].text=en?"5 seconds":"5 saniye";
+ durationSelect.options[1].text=en?"10 seconds":"10 saniye";
+ durationSelect.options[2].text=en?"15 seconds":"15 saniye";
  document.getElementById("styleLabel").textContent=en?"Video style":"Video tarzı";
  document.getElementById("formatLabel").textContent=en?"Video format":"Video formatı";
  document.getElementById("generate").textContent=en?"✨ Generate Video":"✨ Video Oluştur";

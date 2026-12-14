@@ -6,8 +6,10 @@ export async function onRequestPost({request,env}){
  if(!prompt||prompt.length>1200)return json({error:"Video açıklaması 1-1200 karakter olmalı."},400);
  const styles={realistic:"photorealistic",cinematic:"cinematic",anime:"anime style",cartoon:"cartoon animation",documentary:"documentary style"};
  const formats={"9:16":"vertical 9:16 composition","16:9":"widescreen 16:9 composition","1:1":"square 1:1 composition"};
- const fullPrompt=[prompt,styles[body.style]||"cinematic",formats[body.format]||formats["9:16"]].join(", ");
- const response=await fetch("https://api.replicate.com/v1/models/minimax/video-01/predictions",{method:"POST",headers:{"Authorization":"Bearer "+env.REPLICATE_API_TOKEN,"Content-Type":"application/json","Prefer":"wait=1"},body:JSON.stringify({input:{prompt:fullPrompt,prompt_optimizer:true}})});
+ const duration=Number(body.duration);
+ if(![5,10,15].includes(duration))return json({error:"Video süresi 5, 10 veya 15 saniye olmalı."},400);
+ const fullPrompt=[prompt,styles[body.style]||"cinematic"].join(", ");
+ const response=await fetch("https://api.replicate.com/v1/models/minimax/h3-highspeed/predictions",{method:"POST",headers:{"Authorization":"Bearer "+env.REPLICATE_API_TOKEN,"Content-Type":"application/json","Prefer":"wait=1"},body:JSON.stringify({input:{prompt:fullPrompt,ratio:body.format||"9:16",duration}})});
  const data=await response.json().catch(()=>({}));
  if(!response.ok)return json({error:data.detail||data.error||"AI sağlayıcısı isteği reddetti."},response.status);
  return json({id:data.id,status:data.status});

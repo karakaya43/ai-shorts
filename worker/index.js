@@ -39,18 +39,17 @@ async function createVideo(request, env) {
   }
 
   const duration = Number(body.duration);
-  if (![15, 30, 60].includes(duration)) {
-    return json({ error: "Video süresi 15, 30 veya 60 saniye olmalı." }, 400);
+  if (![5, 10, 15].includes(duration)) {
+    return json({ error: "Video süresi 5, 10 veya 15 saniye olmalı." }, 400);
   }
 
   const fullPrompt = [
     prompt,
     styles[body.style] || styles.realistic,
-    formats[body.format] || formats["9:16"],
     "Create a coherent short video."
   ].join(", ");
 
-  const upstream = await fetch("https://api.replicate.com/v1/models/minimax/video-01/predictions", {
+  const upstream = await fetch("https://api.replicate.com/v1/models/minimax/h3-highspeed/predictions", {
     method: "POST",
     headers: {
       "Authorization": "Bearer " + env.REPLICATE_API_TOKEN,
@@ -60,7 +59,8 @@ async function createVideo(request, env) {
     body: JSON.stringify({
       input: {
         prompt: fullPrompt,
-        prompt_optimizer: true
+        ratio: body.format || "9:16",
+        duration
       }
     })
   });
