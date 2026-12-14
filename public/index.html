@@ -153,7 +153,7 @@ function changeLang(){
  document.getElementById("durationLabel").textContent=en?"Video duration":"Video süresi";
  document.getElementById("durationNote").textContent=en?"Each generated scene is about 6 seconds.":"Her sahne yaklaşık 6 saniyedir.";
  document.getElementById("sceneCountLabel").textContent=en?"Number of scenes":"Sahne sayısı";
- document.getElementById("sceneNote").textContent=en?"For multiple scenes, write each scene on a separate line. Each scene is a separate AI generation and uses credits. Clips are shown separately; automatic MP4 merging is not enabled yet.":"Birden fazla sahne seçersen her sahnenin açıklamasını ayrı satıra yaz. Her sahne ayrı bir AI üretimi ve kredi kullanır. Klipler şu an ayrı sunulur; otomatik MP4 birleştirme henüz etkin değil.";
+ document.getElementById("sceneNote").textContent=en?"Write each scene on a separate line. Later scenes use the previous clip's final frame as their starting reference. Each scene uses credits; MP4 merging is not yet available.":"Her sahneyi ayrı satıra yaz. Sonraki sahneler, önceki klibin son karesini başlangıç referansı olarak kullanır. Her sahne kredi harcar; MP4 birleştirme henüz kullanılamıyor.";
  document.getElementById("styleLabel").textContent=en?"Video style":"Video tarzı";
  document.getElementById("formatLabel").textContent=en?"Video format":"Video formatı";
  document.getElementById("generate").textContent=en?"✨ Generate Video":"✨ Video Oluştur";
@@ -162,6 +162,36 @@ function changeLang(){
  checkServiceHealth();
 }
 checkServiceHealth();
+
+async function extractLastFrame(videoUrl){
+ const video=document.createElement("video");
+ video.crossOrigin="anonymous";
+ video.muted=true;
+ video.playsInline=true;
+ video.preload="auto";
+ video.src=videoUrl;
+ await new Promise((resolve,reject)=>{
+  video.onloadedmetadata=resolve;
+  video.onerror=()=>reject(new Error(lang==="tr"?"Video karesi alınamadı. Sunucu CORS izni vermiyor olabilir.":"Could not load the video frame. The video host may not allow CORS."));
+ });
+ if(!Number.isFinite(video.duration)||video.duration<=0) throw new Error("Video süresi okunamadı.");
+ video.currentTime=Math.max(0,video.duration-0.12);
+ await new Promise((resolve,reject)=>{
+  video.onseeked=resolve;
+  video.onerror=()=>reject(new Error("Son kareye gidilemedi."));
+ });
+ const scale=Math.min(1,768/Math.max(video.videoWidth,video.videoHeight));
+ const canvas=document.createElement("canvas");
+ canvas.width=Math.max(1,Math.round(video.videoWidth*scale));
+ canvas.height=Math.max(1,Math.round(video.videoHeight*scale));
+ const context=canvas.getContext("2d");
+ if(!context) throw new Error("Kare işleme başlatılamadı.");
+ context.drawImage(video,0,0,canvas.width,canvas.height);
+ let frame=canvas.toDataURL("image/jpeg",0.68);
+ if(frame.length>900000) frame=canvas.toDataURL("image/jpeg",0.48);
+ if(frame.length>900000) throw new Error("Referans karesi yükleme sınırını aşıyor.");
+ return frame;
+}
 
 async function generateVideo(){
  const rawPrompt=document.getElementById("prompt").value.trim();
@@ -191,12 +221,15 @@ async function generateVideo(){
  results.style="display:grid;gap:18px;margin-top:18px";
  output.appendChild(results);
  try{
+  let previousFrame=null;
   for(let index=0;index<scenes.length;index++){
    const sceneNumber=index+1;
    status.textContent=lang==="tr"?`Sahne ${sceneNumber}/${scenes.length}: istek gönderiliyor...`:`Scene ${sceneNumber}/${scenes.length}: submitting...`;
    const scenePrompt=scenes.length===1?scenes[index]:
     "Scene "+sceneNumber+" of "+scenes.length+". Keep visual continuity with the same characters, clothing, location, lighting and cinematic style described in the overall story. "+scenes[index];
-   const response=await fetch("/api/generate",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({prompt:scenePrompt,style:document.getElementById("style").value,format:document.getElementById("format").value,duration:6})});
+   const requestBody={prompt:scenePrompt,style:document.getElementById("style").value,format:document.getElementById("format").value,duration:6};
+   if(previousFrame) requestBody.firstFrameImage=previousFrame;
+   const response=await fetch("/api/generate",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(requestBody)});
    const job=await response.json();
    if(!response.ok) throw new Error(job.error||"API isteği başarısız.");
    let result;
@@ -212,6 +245,10 @@ async function generateVideo(){
    if(!result||result.status!=="succeeded") throw new Error(lang==="tr"?"Üretim zaman aşımına uğradı; biraz sonra tekrar kontrol et.":"Rendering timed out; check again later.");
    const url=Array.isArray(result.output)?result.output[0]:result.output;
    if(!url) throw new Error("Video adresi alınamadı.");
+   if(index<scenes.length-1){
+    status.textContent=lang==="tr"?`Sahne ${sceneNumber}: sonraki sahne için son kare hazırlanıyor...`:`Scene ${sceneNumber}: preparing the final frame for the next scene...`;
+    previousFrame=await extractLastFrame(url);
+   }
    const card=document.createElement("section");
    card.style="padding:14px;background:#0d0b19;border:1px solid #44375f;border-radius:12px";
    const title=document.createElement("strong");
@@ -228,7 +265,7 @@ async function generateVideo(){
    results.appendChild(card);
   }
   document.getElementById("outputText").textContent=lang==="tr"?"Üretilen sahneler hazır!":"Your scenes are ready!";
-  status.textContent=lang==="tr"?"Tüm sahneler tamamlandı. Klipler ayrı dosyalardır; henüz birleştirilmedi.":"All scenes completed. Clips are separate files and have not been merged.";
+  status.textContent=lang==="tr"?(scenes.length>1?"Tüm sahneler tamamlandı ve önceki sahnelerin son kareleri referans olarak kullanıldı. Klipler ayrı dosyalardır; MP4 birleştirme henüz etkin değil.":"Video üretimi tamamlandı."):(scenes.length>1?"All scenes completed using previous-scene final-frame references. Clips remain separate; MP4 merging is not enabled yet.":"Video generation completed.");
  }catch(error){
   status.textContent=(lang==="tr"?"Hata: ":"Error: ")+error.message;
  }finally{button.disabled=false;}
