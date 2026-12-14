@@ -184,7 +184,10 @@ async function generateVideo(){
  }
  if(sceneCount>1 && !confirm(lang==="tr"?`${sceneCount} ayrı video üretilecek. Her sahne Replicate kredisi kullanır. Devam edilsin mi?`:`${sceneCount} separate videos will be generated. Each scene uses Replicate credits. Continue?`)) return;
  button.disabled=true;
+ const previousResults=output.querySelector("#sceneResults");
+ if(previousResults) previousResults.remove();
  const results=document.createElement("div");
+ results.id="sceneResults";
  results.style="display:grid;gap:18px;margin-top:18px";
  output.appendChild(results);
  try{
