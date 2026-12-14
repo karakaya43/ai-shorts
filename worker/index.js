@@ -239,7 +239,10 @@ export default {
 
     if (url.pathname.startsWith("/api/auth/")) {
       try { return await authRoute(request, env, url.pathname); }
-      catch { return authJson({error:"Hesap işlemi sırasında sunucu hatası oluştu."},500); }
+      catch (error) {
+        console.error("AI SHORTS auth route failure:", error);
+        return authJson({error:"Hesap işlemi sırasında sunucu hatası oluştu. Cloudflare Logs bölümünde ayrıntı kaydedildi.",code:"AUTH_INTERNAL_ERROR"},500);
+      }
     }
 
     if (url.pathname === "/api/usage" && request.method === "GET") {
