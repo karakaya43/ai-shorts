@@ -90,6 +90,7 @@ footer{text-align:center;color:#77718e;padding:30px;font-size:13px}
    <button type="button" onclick="accountAction('logout')" id="logoutButton" hidden>Çıkış yap</button>
   </div>
   <div class="account-status" id="accountStatus" role="status" aria-live="polite">Hesap sistemi kontrol ediliyor...</div>
+  <div class="account-status" id="usageInfo" role="status" aria-live="polite"></div>
  </section>
 
  <section class="panel">
@@ -151,11 +152,17 @@ async function refreshAccount(){
   if(!response.ok)throw new Error(data.error||"Hesap servisi kullanılamıyor.");
   if(data.user){
    label.textContent=(lang==="tr"?"Giriş yapıldı: ":"Signed in: ")+data.user.email+" · "+String(data.user.plan||"free").toUpperCase();
+   const usageResponse=await fetch("/api/usage",{cache:"no-store",credentials:"same-origin"});
+   const usage=await usageResponse.json();
+   document.getElementById("usageInfo").textContent=usageResponse.ok
+    ? (usage.plan==="pro" ? (lang==="tr"?"Pro üyelik · ücretsiz süre sınırı uygulanmaz.":"Pro plan · no free-tier time limit.") : (lang==="tr"?"Ücretsiz video hakkı: "+usage.freeSecondsRemaining+" / 30 saniye kaldı.":"Free video allowance: "+usage.freeSecondsRemaining+" / 30 seconds remaining."))
+    : (usage.error||"");
    document.getElementById("registerButton").hidden=true;
    document.getElementById("loginButton").hidden=true;
    document.getElementById("logoutButton").hidden=false;
   }else{
    label.textContent=lang==="tr"?"Henüz giriş yapılmadı. Ücretsiz hesap oluşturabilirsin.":"Not signed in. You can create a free account.";
+   document.getElementById("usageInfo").textContent="";
    document.getElementById("registerButton").hidden=false;
    document.getElementById("loginButton").hidden=false;
    document.getElementById("logoutButton").hidden=true;
