@@ -21,6 +21,17 @@ const formats = {
   "1:1": "square 1:1 composition"
 };
 
+function providerErrorMessage(value) {
+  const message = String(value || "").toLowerCase();
+  if (message.includes("free time limit") || message.includes("free tier") || message.includes("free limit")) {
+    return "Replicate ücretsiz kullanım süresi dolmuş. Yeni video üretmek için Replicate hesabında faturalandırmayı etkinleştirmen veya kullanılabilir kredi eklemen gerekiyor. Bu sınır uygulamadan kaldırılamaz.";
+  }
+  if (message.includes("insufficient credit") || message.includes("insufficient funds") || message.includes("billing")) {
+    return "Replicate hesabında video üretimi için yeterli kredi yok. Replicate hesabının Billing bölümünü kontrol et.";
+  }
+  return value || "Video sağlayıcısı isteği reddetti.";
+}
+
 async function createVideo(request, env) {
   if (!env.REPLICATE_API_TOKEN) {
     return json({ error: "Cloudflare ayarı eksik: REPLICATE_API_TOKEN gizli anahtarını ekleyin." }, 503);
@@ -74,7 +85,7 @@ async function createVideo(request, env) {
   const data = await upstream.json().catch(() => ({}));
   if (!upstream.ok) {
     return json({
-      error: data.detail || data.error || "Video sağlayıcısı isteği reddetti.",
+      error: providerErrorMessage(data.detail || data.error),
       provider_status: upstream.status
     }, 502);
   }
@@ -105,7 +116,7 @@ async function getVideoStatus(id, env) {
     id: data.id,
     status: data.status,
     output: data.output || null,
-    error: data.error || null
+    error: data.error ? providerErrorMessage(data.error) : null
   });
 }
 
