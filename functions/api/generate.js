@@ -9,7 +9,7 @@ export async function onRequestPost({request,env}){
  const fullPrompt=[prompt,styles[body.style]||"cinematic",formats[body.format]||formats["9:16"]].join(", ");
  const input={prompt:fullPrompt,prompt_optimizer:true};
  if(body.firstFrameImage!==undefined){
-  if(typeof body.firstFrameImage!=="string"||body.firstFrameImage.length>900000||!/^data:image\\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(body.firstFrameImage)){
+  if(typeof body.firstFrameImage!=="string"||body.firstFrameImage.length>900000||!/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(body.firstFrameImage)){
    return json({error:"Önceki sahnenin referans karesi geçersiz veya çok büyük."},400);
   }
   input.first_frame_image=body.firstFrameImage;
