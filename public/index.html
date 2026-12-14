@@ -97,10 +97,14 @@ footer{text-align:center;color:#77718e;padding:30px;font-size:13px}
   <textarea id="prompt" placeholder="Örneğin: Gelecekte İstanbul'da geçen sinematik bir hikaye..."></textarea>
 
   <label id="durationLabel">Video süresi</label>
-  <select id="duration" disabled>
-   <option value="6">6 saniye / sahne</option>
+  <select id="duration">
+   <option value="6">6 saniye</option>
+   <option value="12">12 saniye</option>
+   <option value="18">18 saniye</option>
+   <option value="24">24 saniye</option>
+   <option value="30">30 saniye</option>
   </select>
-  <p class="subtitle" id="durationNote">Her sahne yaklaşık 6 saniyedir.</p>
+  <p class="subtitle" id="durationNote">Video, seçtiğin toplam süreye ulaşmak için 6 saniyelik sahneler halinde üretilir. İlk sürümde en fazla 30 saniye seçebilirsin.</p>
 
   <label id="sceneCountLabel">Sahne sayısı</label>
   <select id="sceneCount">
@@ -209,7 +213,7 @@ function changeLang(){
  document.getElementById("subtitle").textContent=en?"Create short videos easily with AI.":"Yapay zeka ile kısa videolarını kolayca tasarla.";
  document.getElementById("promptLabel").textContent=en?"Describe your video / scenes":"Video fikrin ve sahnelerin";
  document.getElementById("durationLabel").textContent=en?"Video duration":"Video süresi";
- document.getElementById("durationNote").textContent=en?"Each generated scene is about 6 seconds.":"Her sahne yaklaşık 6 saniyedir.";
+ document.getElementById("durationNote").textContent=en?"The selected total length is assembled from 6-second generated scenes. Up to 30 seconds is available in this first version.":"Video, seçtiğin toplam süreye ulaşmak için 6 saniyelik sahneler halinde üretilir. İlk sürümde en fazla 30 saniye seçebilirsin.";
  document.getElementById("sceneCountLabel").textContent=en?"Number of scenes":"Sahne sayısı";
  document.getElementById("sceneNote").textContent=en?"Write each scene on a separate line. Later scenes use the previous clip's final frame as their starting reference. Each scene uses credits; MP4 merging is not yet available.":"Her sahneyi ayrı satıra yaz. Sonraki sahneler, önceki klibin son karesini başlangıç referansı olarak kullanır. Her sahne kredi harcar; MP4 birleştirme henüz kullanılamıyor.";
  document.getElementById("styleLabel").textContent=en?"Video style":"Video tarzı";
@@ -317,14 +321,18 @@ async function generateVideo(){
  const status=document.getElementById("status");
  const button=document.getElementById("generate");
  const output=document.getElementById("output");
- const sceneCount=Number(document.getElementById("sceneCount").value);
+ const targetDuration=Number(document.getElementById("duration").value);
+ const sceneCount=Math.ceil(targetDuration/6);
  if(!rawPrompt){
   status.textContent=lang==="tr"?"Önce video fikrini yazmalısın.":"Please enter your video idea first.";
   return;
  }
- const scenes=sceneCount===1?[rawPrompt]:rawPrompt.split(/\n+/).map(x=>x.trim()).filter(Boolean);
+ const enteredScenes=rawPrompt.split(/\n+/).map(x=>x.trim()).filter(Boolean);
+ const scenes=enteredScenes.length===1
+  ? Array.from({length:sceneCount},(_,i)=>i===0?enteredScenes[0]:"Continue the previous scene naturally. Preserve the same characters, clothing, location, lighting and visual style. "+enteredScenes[0])
+  : enteredScenes;
  if(scenes.length!==sceneCount){
-  status.textContent=lang==="tr"?`Seçtiğin ${sceneCount} sahne için açıklamaları ayrı satırlara yazmalısın.`:`Please enter exactly ${sceneCount} scene descriptions, one per line.`;
+  status.textContent=lang==="tr"?`Seçtiğin ${targetDuration} saniye için ${sceneCount} sahne açıklaması gerekli. Tek açıklama yazarsan sistem sahneleri otomatik devam ettirir; ayrı açıklama yazarsan her sahneyi ayrı satıra yaz.`:`For ${targetDuration} seconds, enter ${sceneCount} scene descriptions, or enter one description and the system will continue it automatically.`;
   return;
  }
  if(scenes.some(scene=>scene.length>(sceneCount>1?1050:1200))){
@@ -386,7 +394,7 @@ async function generateVideo(){
    card.append(title,player,link);
    results.appendChild(card);
   }
-  document.getElementById("outputText").textContent=lang==="tr"?"Üretilen sahneler hazır!":"Your scenes are ready!";
+  document.getElementById("outputText").textContent=lang==="tr"?`Üretilen sahneler hazır! Seçilen hedef süre: ${targetDuration} saniye.`:`Your scenes are ready! Selected target duration: ${targetDuration} seconds.`;
   status.textContent=lang==="tr"?(scenes.length>1?"Tüm sahneler tamamlandı ve önceki sahnelerin son kareleri referans olarak kullanıldı.":"Video üretimi tamamlandı."):(scenes.length>1?"All scenes completed using previous-scene final-frame references.":"Video generation completed.");
   if(scenes.length>1){
    const mergeButton=document.createElement("button");
