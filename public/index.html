@@ -80,9 +80,17 @@ footer{text-align:center;color:#77718e;padding:30px;font-size:13px}
 
   <label id="durationLabel">Video süresi</label>
   <select id="duration" disabled>
-   <option value="6">6 saniye</option>
+   <option value="6">6 saniye / sahne</option>
   </select>
-  <p class="subtitle" id="durationNote">Bu model tek seferde yaklaşık 6 saniyelik klip üretir. Daha uzun süre seçimi için sahneleri birleştirme özelliği ayrıca kurulacak.</p>
+  <p class="subtitle" id="durationNote">Her sahne yaklaşık 6 saniyedir.</p>
+
+  <label id="sceneCountLabel">Sahne sayısı</label>
+  <select id="sceneCount">
+   <option value="1">1 sahne</option>
+   <option value="2">2 sahne</option>
+   <option value="3">3 sahne</option>
+  </select>
+  <p class="subtitle" id="sceneNote">Birden fazla sahne seçersen her sahnenin açıklamasını ayrı satıra yaz. Her sahne ayrı bir AI üretimi ve kredi kullanır. Klipler şu an ayrı sunulur; otomatik MP4 birleştirme henüz etkin değil.</p>
 
   <label id="styleLabel">Video tarzı</label>
   <select id="style">
@@ -139,66 +147,81 @@ function changeLang(){
  lang=document.getElementById("language").value;
  const en=lang==="en";
  document.documentElement.lang=lang;
- document.getElementById("heading").textContent=
- en?"Create the video of your dreams.":"Hayalindeki videoyu oluştur.";
- document.getElementById("subtitle").textContent=
- en?"Create short videos easily with AI.":"Yapay zeka ile kısa videolarını kolayca tasarla.";
- document.getElementById("promptLabel").textContent=en?"Describe your video":"Video fikrin nedir?";
+ document.getElementById("heading").textContent=en?"Create the video of your dreams.":"Hayalindeki videoyu oluştur.";
+ document.getElementById("subtitle").textContent=en?"Create short videos easily with AI.":"Yapay zeka ile kısa videolarını kolayca tasarla.";
+ document.getElementById("promptLabel").textContent=en?"Describe your video / scenes":"Video fikrin ve sahnelerin";
  document.getElementById("durationLabel").textContent=en?"Video duration":"Video süresi";
- document.getElementById("durationNote").textContent=en?"This model generates clips of about 6 seconds per request. Longer durations require scene chaining, which is not enabled yet.":"Bu model tek seferde yaklaşık 6 saniyelik klip üretir. Daha uzun süre seçimi için sahneleri birleştirme özelliği ayrıca kurulacak.";
+ document.getElementById("durationNote").textContent=en?"Each generated scene is about 6 seconds.":"Her sahne yaklaşık 6 saniyedir.";
+ document.getElementById("sceneCountLabel").textContent=en?"Number of scenes":"Sahne sayısı";
+ document.getElementById("sceneNote").textContent=en?"For multiple scenes, write each scene on a separate line. Each scene is a separate AI generation and uses credits. Clips are shown separately; automatic MP4 merging is not enabled yet.":"Birden fazla sahne seçersen her sahnenin açıklamasını ayrı satıra yaz. Her sahne ayrı bir AI üretimi ve kredi kullanır. Klipler şu an ayrı sunulur; otomatik MP4 birleştirme henüz etkin değil.";
  document.getElementById("styleLabel").textContent=en?"Video style":"Video tarzı";
  document.getElementById("formatLabel").textContent=en?"Video format":"Video formatı";
  document.getElementById("generate").textContent=en?"✨ Generate Video":"✨ Video Oluştur";
  document.getElementById("outputText").textContent=en?"Your videos will appear here.":"Oluşturduğun videolar burada görünecek.";
- document.getElementById("prompt").placeholder=en?"Describe your video idea...":"Örneğin: Gelecekte İstanbul'da geçen sinematik bir hikaye...";
+ document.getElementById("prompt").placeholder=en?"Write one scene per line for multi-scene generation...":"Birden fazla sahne için her sahneyi ayrı satıra yaz...";
  checkServiceHealth();
 }
-
 checkServiceHealth();
 
 async function generateVideo(){
- const prompt=document.getElementById("prompt").value.trim();
+ const rawPrompt=document.getElementById("prompt").value.trim();
  const status=document.getElementById("status");
  const button=document.getElementById("generate");
  const output=document.getElementById("output");
- if(!prompt){
+ const sceneCount=Number(document.getElementById("sceneCount").value);
+ if(!rawPrompt){
   status.textContent=lang==="tr"?"Önce video fikrini yazmalısın.":"Please enter your video idea first.";
   return;
  }
+ const scenes=sceneCount===1?[rawPrompt]:rawPrompt.split(/\\n+/).map(x=>x.trim()).filter(Boolean);
+ if(scenes.length!==sceneCount){
+  status.textContent=lang==="tr"?`Seçtiğin ${sceneCount} sahne için açıklamaları ayrı satırlara yazmalısın.`:`Please enter exactly ${sceneCount} scene descriptions, one per line.`;
+  return;
+ }
+ if(sceneCount>1 && !confirm(lang==="tr"?`${sceneCount} ayrı video üretilecek. Her sahne Replicate kredisi kullanır. Devam edilsin mi?`:`${sceneCount} separate videos will be generated. Each scene uses Replicate credits. Continue?`)) return;
  button.disabled=true;
- status.textContent=lang==="tr"?"Video isteği gönderiliyor...":"Sending video request...";
+ const results=document.createElement("div");
+ results.style="display:grid;gap:18px;margin-top:18px";
+ output.appendChild(results);
  try{
-  const response=await fetch("/api/generate",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({prompt,style:document.getElementById("style").value,format:document.getElementById("format").value,duration:Number(document.getElementById("duration").value)})});
-  const job=await response.json();
-  if(!response.ok) throw new Error(job.error||"API isteği başarısız.");
-  status.textContent=lang==="tr"?"Video hazırlanıyor...":"Rendering video...";
-  let result;
-  for(let i=0;i<90;i++){
-   await new Promise(resolve=>setTimeout(resolve,5000));
-   const check=await fetch("/api/status/"+encodeURIComponent(job.id));
-   result=await check.json();
-   if(!check.ok) throw new Error(result.error||"Durum alınamadı.");
-   if(result.status==="succeeded") break;
-   if(result.status==="failed"||result.status==="canceled") throw new Error(result.error||"Video üretimi başarısız.");
+  for(let index=0;index<scenes.length;index++){
+   const sceneNumber=index+1;
+   status.textContent=lang==="tr"?`Sahne ${sceneNumber}/${scenes.length}: istek gönderiliyor...`:`Scene ${sceneNumber}/${scenes.length}: submitting...`;
+   const scenePrompt=scenes.length===1?scenes[index]:
+    "Scene "+sceneNumber+" of "+scenes.length+". Keep visual continuity with the same characters, clothing, location, lighting and cinematic style described in the overall story. "+scenes[index];
+   const response=await fetch("/api/generate",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({prompt:scenePrompt,style:document.getElementById("style").value,format:document.getElementById("format").value,duration:6})});
+   const job=await response.json();
+   if(!response.ok) throw new Error(job.error||"API isteği başarısız.");
+   let result;
+   for(let i=0;i<90;i++){
+    status.textContent=lang==="tr"?`Sahne ${sceneNumber}/${scenes.length}: video hazırlanıyor...`:`Scene ${sceneNumber}/${scenes.length}: rendering...`;
+    await new Promise(resolve=>setTimeout(resolve,5000));
+    const check=await fetch("/api/status/"+encodeURIComponent(job.id),{cache:"no-store"});
+    result=await check.json();
+    if(!check.ok) throw new Error(result.error||"Durum alınamadı.");
+    if(result.status==="succeeded") break;
+    if(result.status==="failed"||result.status==="canceled") throw new Error(result.error||"Video üretimi başarısız.");
+   }
+   if(!result||result.status!=="succeeded") throw new Error(lang==="tr"?"Üretim zaman aşımına uğradı; biraz sonra tekrar kontrol et.":"Rendering timed out; check again later.");
+   const url=Array.isArray(result.output)?result.output[0]:result.output;
+   if(!url) throw new Error("Video adresi alınamadı.");
+   const card=document.createElement("section");
+   card.style="padding:14px;background:#0d0b19;border:1px solid #44375f;border-radius:12px";
+   const title=document.createElement("strong");
+   title.textContent=(lang==="tr"?"Sahne ":"Scene ")+sceneNumber;
+   const player=document.createElement("video");
+   player.controls=true;player.playsInline=true;player.preload="metadata";
+   player.style="display:block;width:100%;border-radius:10px;margin-top:10px";
+   player.src=url;
+   const link=document.createElement("a");
+   link.href=url;link.target="_blank";link.rel="noopener";
+   link.textContent=lang==="tr"?"Bu sahneyi aç / indir":"Open / download this scene";
+   link.style="display:block;color:#c4b5fd;margin-top:10px";
+   card.append(title,player,link);
+   results.appendChild(card);
   }
-  if(!result||result.status!=="succeeded") throw new Error(lang==="tr"?"Üretim devam ediyor. Biraz sonra tekrar kontrol et.":"Still rendering. Check again shortly.");
-  const url=Array.isArray(result.output)?result.output[0]:result.output;
-  if(!url) throw new Error("Video adresi alınamadı.");
-  let player=output.querySelector("video");
-  if(!player){player=document.createElement("video");player.controls=true;player.playsInline=true;player.style="width:100%;max-width:100%;border-radius:12px;margin-top:12px";output.appendChild(player);}
-  player.preload="metadata";
-  player.onloadedmetadata=()=>{
-   const actual=Number.isFinite(player.duration)?Math.round(player.duration*10)/10:null;
-   if(actual!==null) status.textContent=(lang==="tr"?"Tamamlandı. Gerçek video süresi: ":"Completed. Actual video duration: ")+actual+(lang==="tr"?" saniye.":" seconds.");
-  };
-  player.onerror=()=>{status.textContent=lang==="tr"?"Video yüklendi ancak süre bilgisi okunamadı.":"Video loaded, but duration metadata could not be read.";};
-  player.src=url;
-  player.load();
-  document.getElementById("outputText").textContent=lang==="tr"?"Videon hazır!":"Your video is ready!";
-  let link=output.querySelector("a");
-  if(!link){link=document.createElement("a");link.style="display:block;color:#c4b5fd;margin-top:12px";link.target="_blank";link.rel="noopener";output.appendChild(link);}
-  link.href=url;link.textContent=lang==="tr"?"Videoyu aç / indir":"Open / download video";
-  status.textContent=lang==="tr"?"Tamamlandı.":"Completed.";
+  document.getElementById("outputText").textContent=lang==="tr"?"Üretilen sahneler hazır!":"Your scenes are ready!";
+  status.textContent=lang==="tr"?"Tüm sahneler tamamlandı. Klipler ayrı dosyalardır; henüz birleştirilmedi.":"All scenes completed. Clips are separate files and have not been merged.";
  }catch(error){
   status.textContent=(lang==="tr"?"Hata: ":"Error: ")+error.message;
  }finally{button.disabled=false;}
