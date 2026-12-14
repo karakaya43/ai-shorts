@@ -45,6 +45,22 @@ async function createVideo(request, env) {
     "Create a coherent short video."
   ].join(", ");
 
+  const input = {
+    prompt: fullPrompt,
+    prompt_optimizer: true
+  };
+
+  if (body.firstFrameImage !== undefined) {
+    if (
+      typeof body.firstFrameImage !== "string" ||
+      body.firstFrameImage.length > 900000 ||
+      !/^data:image\\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(body.firstFrameImage)
+    ) {
+      return json({ error: "Önceki sahnenin referans karesi geçersiz veya çok büyük." }, 400);
+    }
+    input.first_frame_image = body.firstFrameImage;
+  }
+
   const upstream = await fetch("https://api.replicate.com/v1/models/minimax/video-01/predictions", {
     method: "POST",
     headers: {
@@ -52,12 +68,7 @@ async function createVideo(request, env) {
       "Content-Type": "application/json",
       "Prefer": "wait=1"
     },
-    body: JSON.stringify({
-      input: {
-        prompt: fullPrompt,
-        prompt_optimizer: true
-      }
-    })
+    body: JSON.stringify({ input })
   });
 
   const data = await upstream.json().catch(() => ({}));
@@ -105,7 +116,7 @@ export default {
     if (url.pathname === "/api/health" && request.method === "GET") {
       return json({
         worker: "ai-shorts",
-        replicateTokenConfigured: Boolean(env.REPLICATE_API_TOKEN)
+        tokenConfigured: Boolean(env.REPLICATE_API_TOKEN)
       });
     }
 
