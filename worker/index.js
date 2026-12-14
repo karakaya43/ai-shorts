@@ -197,14 +197,22 @@ async function authRoute(request, env, pathname) {
   return authJson({error:"Bulunamadı."},404);
 }
 
-\nexport default {
+
+export default {
   async fetch(request, env) {
     const url = new URL(request.url);
 
-    if (url.pathname.startsWith("/api/auth/")) {\n      try { return await authRoute(request, env, url.pathname); }\n      catch { return authJson({error:"Hesap işlemi sırasında sunucu hatası oluştu."},500); }\n    }\n\n    if (url.pathname === "/api/health" && request.method === "GET") {
+    if (url.pathname.startsWith("/api/auth/")) {
+      try { return await authRoute(request, env, url.pathname); }
+      catch { return authJson({error:"Hesap işlemi sırasında sunucu hatası oluştu."},500); }
+    }
+
+    if (url.pathname === "/api/health" && request.method === "GET") {
       return json({
         worker: "ai-shorts",
-        tokenConfigured: Boolean(env.REPLICATE_API_TOKEN),\n        databaseConfigured: Boolean(env.DB),\n        accountApi: Boolean(env.DB)
+        tokenConfigured: Boolean(env.REPLICATE_API_TOKEN),
+        databaseConfigured: Boolean(env.DB),
+        accountApi: Boolean(env.DB)
       });
     }
 
