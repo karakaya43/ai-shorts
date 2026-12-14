@@ -106,13 +106,7 @@ footer{text-align:center;color:#77718e;padding:30px;font-size:13px}
   </select>
   <p class="subtitle" id="durationNote">Video, seçtiğin toplam süreye ulaşmak için 6 saniyelik sahneler halinde üretilir. İlk sürümde en fazla 30 saniye seçebilirsin.</p>
 
-  <label id="sceneCountLabel">Sahne sayısı</label>
-  <select id="sceneCount">
-   <option value="1">1 sahne</option>
-   <option value="2">2 sahne</option>
-   <option value="3">3 sahne</option>
-  </select>
-  <p class="subtitle" id="sceneNote">Birden fazla sahne seçersen her sahnenin açıklamasını ayrı satıra yaz. Her sahne ayrı bir AI üretimi ve kredi kullanır. Klipler şu an ayrı sunulur; otomatik MP4 birleştirme henüz etkin değil.</p>
+  <p class="subtitle" id="sceneNote">Tek açıklama yazarsan sonraki sahneler otomatik devam eder. Farklı sahne açıklamaları istiyorsan her birini ayrı satıra yaz. Her sahne ayrı bir AI üretimi ve kredi kullanır.</p>
 
   <label id="styleLabel">Video tarzı</label>
   <select id="style">
@@ -214,8 +208,7 @@ function changeLang(){
  document.getElementById("promptLabel").textContent=en?"Describe your video / scenes":"Video fikrin ve sahnelerin";
  document.getElementById("durationLabel").textContent=en?"Video duration":"Video süresi";
  document.getElementById("durationNote").textContent=en?"The selected total length is assembled from 6-second generated scenes. Up to 30 seconds is available in this first version.":"Video, seçtiğin toplam süreye ulaşmak için 6 saniyelik sahneler halinde üretilir. İlk sürümde en fazla 30 saniye seçebilirsin.";
- document.getElementById("sceneCountLabel").textContent=en?"Number of scenes":"Sahne sayısı";
- document.getElementById("sceneNote").textContent=en?"Write each scene on a separate line. Later scenes use the previous clip's final frame as their starting reference. Each scene uses credits; MP4 merging is not yet available.":"Her sahneyi ayrı satıra yaz. Sonraki sahneler, önceki klibin son karesini başlangıç referansı olarak kullanır. Her sahne kredi harcar; MP4 birleştirme henüz kullanılamıyor.";
+ document.getElementById("sceneNote").textContent=en?"Enter one prompt for automatic scene continuation, or one scene description per line. Each generated scene uses credits.":"Tek açıklama yazarsan sonraki sahneler otomatik devam eder. Farklı sahne açıklamaları istiyorsan her birini ayrı satıra yaz. Her sahne ayrı bir AI üretimi ve kredi kullanır.";
  document.getElementById("styleLabel").textContent=en?"Video style":"Video tarzı";
  document.getElementById("formatLabel").textContent=en?"Video format":"Video formatı";
  document.getElementById("generate").textContent=en?"✨ Generate Video":"✨ Video Oluştur";
