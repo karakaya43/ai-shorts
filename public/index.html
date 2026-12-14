@@ -72,6 +72,7 @@ footer{text-align:center;color:#77718e;padding:30px;font-size:13px}
  Yapay zeka ile kısa videolarını kolayca tasarla.
  Fikrini yaz, ayarlarını seç ve videonu oluşturmaya hazırlan.
  </p>
+ <p class="subtitle" id="serviceHealth" role="status" aria-live="polite">Video servisi kontrol ediliyor...</p>
 
  <section class="panel">
   <label id="promptLabel">Video fikrin nedir?</label>
@@ -116,6 +117,24 @@ footer{text-align:center;color:#77718e;padding:30px;font-size:13px}
 <script>
 let lang="tr";
 
+async function checkServiceHealth(){
+ const indicator=document.getElementById("serviceHealth");
+ try{
+  const response=await fetch("/api/health",{cache:"no-store"});
+  const data=await response.json();
+  if(response.ok && data.tokenConfigured){
+   indicator.textContent=lang==="tr"?"● Video servisi hazır":"● Video service ready";
+   indicator.style.color="#86efac";
+  }else{
+   indicator.textContent=lang==="tr"?"● Video servisi yapılandırılmamış. Cloudflare Secret ayarını kontrol edin.":"● Video service is not configured. Check the Cloudflare Secret.";
+   indicator.style.color="#fca5a5";
+  }
+ }catch{
+  indicator.textContent=lang==="tr"?"● Servis durumu kontrol edilemedi.":"● Could not check service status.";
+  indicator.style.color="#fca5a5";
+ }
+}
+
 function changeLang(){
  lang=document.getElementById("language").value;
  const en=lang==="en";
@@ -132,7 +151,10 @@ function changeLang(){
  document.getElementById("generate").textContent=en?"✨ Generate Video":"✨ Video Oluştur";
  document.getElementById("outputText").textContent=en?"Your videos will appear here.":"Oluşturduğun videolar burada görünecek.";
  document.getElementById("prompt").placeholder=en?"Describe your video idea...":"Örneğin: Gelecekte İstanbul'da geçen sinematik bir hikaye...";
+ checkServiceHealth();
 }
+
+checkServiceHealth();
 
 async function generateVideo(){
  const prompt=document.getElementById("prompt").value.trim();
