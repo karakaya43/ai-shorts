@@ -193,11 +193,14 @@ async function checkServiceHealth(){
  try{
   const response=await fetch("/api/health",{cache:"no-store"});
   const data=await response.json();
-  if(response.ok && data.tokenConfigured){
-   indicator.textContent=lang==="tr"?"● Video servisi hazır":"● Video service ready";
+  if(response.ok && data.tokenConfigured && data.databaseConfigured && data.accountApi){
+   indicator.textContent=lang==="tr"?"● AI servisi ve veritabanı bağlantısı yapılandırılmış":"● AI service and database are configured";
    indicator.style.color="#86efac";
   }else{
-   indicator.textContent=lang==="tr"?"● Video servisi yapılandırılmamış. Cloudflare Secret ayarını kontrol edin.":"● Video service is not configured. Check the Cloudflare Secret.";
+   const missing=[];
+   if(!data.tokenConfigured) missing.push("REPLICATE_API_TOKEN");
+   if(!data.databaseConfigured || !data.accountApi) missing.push("D1 DB");
+   indicator.textContent=lang==="tr"?"● Eksik yapılandırma: "+missing.join(", "):"● Missing configuration: "+missing.join(", ");
    indicator.style.color="#fca5a5";
   }
  }catch{
