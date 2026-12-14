@@ -32,10 +32,24 @@ function providerErrorMessage(value) {
   return value || "Video sağlayıcısı isteği reddetti.";
 }
 
+async function authenticatedUser(request, env) {
+  if (!env.DB) return null;
+  const token = readSessionCookie(request);
+  if (!token) return null;
+  const tokenHash = await sha256Hex(token);
+  return await env.DB.prepare(
+    "SELECT u.id,u.email,s.plan,s.status FROM sessions x JOIN users u ON u.id=x.user_id LEFT JOIN subscriptions s ON s.user_id=u.id WHERE x.id=? AND x.expires_at>datetime('now') ORDER BY s.created_at DESC LIMIT 1"
+  ).bind(tokenHash).first();
+}
+
 async function createVideo(request, env) {
   if (!env.REPLICATE_API_TOKEN) {
     return json({ error: "Cloudflare ayarı eksik: REPLICATE_API_TOKEN gizli anahtarını ekleyin." }, 503);
   }
+  if (!env.DB) return json({ error: "Veritabanı bağlantısı bulunamadı." }, 503);
+  const user = await authenticatedUser(request, env);
+  if (!user) return json({ error: "Video oluşturmak için önce hesabına giriş yapmalısın." }, 401);
+  const isPro = user.plan === "pro" && ["active","trialing"].includes(user.status);
 
   let body;
   try {
@@ -47,6 +61,19 @@ async function createVideo(request, env) {
   const prompt = typeof body.prompt === "string" ? body.prompt.trim() : "";
   if (!prompt || prompt.length > 1200) {
     return json({ error: "Video açıklaması 1-1200 karakter arasında olmalı." }, 400);
+  }
+
+  const requestedSeconds = Number(body.duration || 6);
+  if (requestedSeconds !== 6) return json({ error: "Bu üretim modeli şu anda sahne başına 6 saniye destekliyor." }, 400);
+
+  if (!isPro) {
+    const reservation = await env.DB.prepare(
+      "INSERT INTO video_usage (user_id, free_seconds_used) VALUES (?, 6) ON CONFLICT(user_id) DO UPDATE SET free_seconds_used=free_seconds_used+6 WHERE free_seconds_used+6<=30"
+    ).bind(user.id).run();
+    if (!reservation.meta || reservation.meta.changes !== 1) {
+      const usage = await env.DB.prepare("SELECT free_seconds_used FROM video_usage WHERE user_id=?").bind(user.id).first();
+      return json({ error: "Ücretsiz 30 saniyelik video hakkın doldu.", freeSecondsUsed: usage?.free_seconds_used || 0, freeSecondsRemaining: 0 }, 403);
+    }
   }
 
   const fullPrompt = [
@@ -83,21 +110,29 @@ async function createVideo(request, env) {
   });
 
   const data = await upstream.json().catch(() => ({}));
-  if (!upstream.ok) {
+  if (!upstream.ok || !data.id) {
+    if (!isPro) await env.DB.prepare("UPDATE video_usage SET free_seconds_used=MAX(0,free_seconds_used-6) WHERE user_id=?").bind(user.id).run();
     return json({
-      error: providerErrorMessage(data.detail || data.error),
+      error: providerErrorMessage(data.detail || data.error || "AI servisi üretim kimliği döndürmedi."),
       provider_status: upstream.status
     }, 502);
   }
 
-  if (!data.id) return json({ error: "AI servisi üretim kimliği döndürmedi." }, 502);
-  return json({ id: data.id, status: data.status || "starting" }, 202);
+  await env.DB.prepare(
+    "INSERT INTO generation_jobs (id,user_id,provider_prediction_id,status,prompt,credits_charged) VALUES (?,?,?,?,?,?)"
+  ).bind(crypto.randomUUID(), user.id, data.id, data.status || "starting", prompt, isPro ? 0 : 6).run();
+
+  return json({ id: data.id, status: data.status || "starting", freeSecondsUsed: isPro ? null : true }, 202);
 }
 
-async function getVideoStatus(id, env) {
+async function getVideoStatus(request, id, env) {
   if (!env.REPLICATE_API_TOKEN) {
     return json({ error: "REPLICATE_API_TOKEN gizli anahtarı tanımlanmamış." }, 503);
   }
+  const user = await authenticatedUser(request, env);
+  if (!user) return json({ error: "Bu videoyu kontrol etmek için giriş yapmalısın." }, 401);
+  const owned = await env.DB.prepare("SELECT id FROM generation_jobs WHERE provider_prediction_id=? AND user_id=?").bind(id,user.id).first();
+  if (!owned) return json({ error: "Video işi bulunamadı." }, 404);
 
   if (!/^[a-zA-Z0-9_-]{6,100}$/.test(id)) {
     return json({ error: "Geçersiz üretim kimliği." }, 400);
@@ -207,6 +242,17 @@ export default {
       catch { return authJson({error:"Hesap işlemi sırasında sunucu hatası oluştu."},500); }
     }
 
+    if (url.pathname === "/api/usage" && request.method === "GET") {
+      try {
+        const user = await authenticatedUser(request, env);
+        if (!user) return json({ error: "Önce giriş yapmalısın." }, 401);
+        const row = await env.DB.prepare("SELECT free_seconds_used FROM video_usage WHERE user_id=?").bind(user.id).first();
+        const used = row?.free_seconds_used || 0;
+        const pro = user.plan === "pro" && ["active","trialing"].includes(user.status);
+        return json({ plan: pro ? "pro" : "free", freeSecondsUsed: used, freeSecondsRemaining: pro ? null : Math.max(0,30-used) });
+      } catch { return json({ error: "Kullanım bilgisi alınamadı." }, 500); }
+    }
+
     if (url.pathname === "/api/health" && request.method === "GET") {
       return json({
         worker: "ai-shorts",
@@ -227,7 +273,7 @@ export default {
     const statusMatch = url.pathname.match(/^\/api\/status\/([^/]+)$/);
     if (statusMatch && request.method === "GET") {
       try {
-        return await getVideoStatus(decodeURIComponent(statusMatch[1]), env);
+        return await getVideoStatus(request, decodeURIComponent(statusMatch[1]), env);
       } catch {
         return json({ error: "Video durumu kontrol edilirken sunucu hatası oluştu." }, 500);
       }
