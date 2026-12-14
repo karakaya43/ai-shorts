@@ -134,16 +134,45 @@ function changeLang(){
  document.getElementById("prompt").placeholder=en?"Describe your video idea...":"Örneğin: Gelecekte İstanbul'da geçen sinematik bir hikaye...";
 }
 
-function generateVideo(){
+async function generateVideo(){
  const prompt=document.getElementById("prompt").value.trim();
  const status=document.getElementById("status");
+ const button=document.getElementById("generate");
+ const output=document.getElementById("output");
  if(!prompt){
   status.textContent=lang==="tr"?"Önce video fikrini yazmalısın.":"Please enter your video idea first.";
   return;
  }
- status.textContent=lang==="tr"
- ?"Arayüz hazır! Gerçek video üretimi için AI servis bağlantısı gerekiyor."
- :"Interface ready! An AI service connection is required for video generation.";
+ button.disabled=true;
+ status.textContent=lang==="tr"?"Video isteği gönderiliyor...":"Sending video request...";
+ try{
+  const response=await fetch("/api/generate",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({prompt,style:document.getElementById("style").value,format:document.getElementById("format").value,duration:Number(document.getElementById("duration").value)})});
+  const job=await response.json();
+  if(!response.ok) throw new Error(job.error||"API isteği başarısız.");
+  status.textContent=lang==="tr"?"Video hazırlanıyor...":"Rendering video...";
+  let result;
+  for(let i=0;i<90;i++){
+   await new Promise(resolve=>setTimeout(resolve,5000));
+   const check=await fetch("/api/status/"+encodeURIComponent(job.id));
+   result=await check.json();
+   if(!check.ok) throw new Error(result.error||"Durum alınamadı.");
+   if(result.status==="succeeded") break;
+   if(result.status==="failed"||result.status==="canceled") throw new Error(result.error||"Video üretimi başarısız.");
+  }
+  if(!result||result.status!=="succeeded") throw new Error(lang==="tr"?"Üretim devam ediyor. Biraz sonra tekrar kontrol et.":"Still rendering. Check again shortly.");
+  const url=Array.isArray(result.output)?result.output[0]:result.output;
+  if(!url) throw new Error("Video adresi alınamadı.");
+  let player=output.querySelector("video");
+  if(!player){player=document.createElement("video");player.controls=true;player.playsInline=true;player.style="width:100%;max-width:100%;border-radius:12px;margin-top:12px";output.appendChild(player);}
+  player.src=url;
+  document.getElementById("outputText").textContent=lang==="tr"?"Videon hazır!":"Your video is ready!";
+  let link=output.querySelector("a");
+  if(!link){link=document.createElement("a");link.style="display:block;color:#c4b5fd;margin-top:12px";link.target="_blank";link.rel="noopener";output.appendChild(link);}
+  link.href=url;link.textContent=lang==="tr"?"Videoyu aç / indir":"Open / download video";
+  status.textContent=lang==="tr"?"Tamamlandı.":"Completed.";
+ }catch(error){
+  status.textContent=(lang==="tr"?"Hata: ":"Error: ")+error.message;
+ }finally{button.disabled=false;}
 }
 </script>
 </body>
