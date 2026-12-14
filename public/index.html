@@ -173,9 +173,13 @@ async function generateVideo(){
   status.textContent=lang==="tr"?"Önce video fikrini yazmalısın.":"Please enter your video idea first.";
   return;
  }
- const scenes=sceneCount===1?[rawPrompt]:rawPrompt.split(/\\n+/).map(x=>x.trim()).filter(Boolean);
+ const scenes=sceneCount===1?[rawPrompt]:rawPrompt.split(/\n+/).map(x=>x.trim()).filter(Boolean);
  if(scenes.length!==sceneCount){
   status.textContent=lang==="tr"?`Seçtiğin ${sceneCount} sahne için açıklamaları ayrı satırlara yazmalısın.`:`Please enter exactly ${sceneCount} scene descriptions, one per line.`;
+  return;
+ }
+ if(scenes.some(scene=>scene.length>(sceneCount>1?1050:1200))){
+  status.textContent=lang==="tr"?"Her sahne açıklaması çok uzun. Lütfen kısalt.":"A scene description is too long. Please shorten it.";
   return;
  }
  if(sceneCount>1 && !confirm(lang==="tr"?`${sceneCount} ayrı video üretilecek. Her sahne Replicate kredisi kullanır. Devam edilsin mi?`:`${sceneCount} separate videos will be generated. Each scene uses Replicate credits. Continue?`)) return;
