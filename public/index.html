@@ -150,6 +150,7 @@ footer{text-align:center;color:#77718e;padding:30px;font-size:13px}
 <script>
 let lang="tr";
 let generatedSceneUrls=[];
+try{generatedSceneUrls=JSON.parse(localStorage.getItem("aiShortsSceneUrls")||"[]");if(!Array.isArray(generatedSceneUrls))generatedSceneUrls=[];}catch{generatedSceneUrls=[];}
 let mergedVideoUrl=null;
 
 async function refreshAccount(){
@@ -419,7 +420,7 @@ async function generateVideo(){
  }
  if(sceneCount>1 && !confirm(lang==="tr"?`${sceneCount} ayrı video üretilecek. Her sahne Replicate kredisi kullanır. Devam edilsin mi?`:`${sceneCount} separate videos will be generated. Each scene uses Replicate credits. Continue?`)) return;
  button.disabled=true;
- generatedSceneUrls=[];
+ // Keep earlier scene URLs so separately generated clips can also be merged in this browser.
  if(mergedVideoUrl){URL.revokeObjectURL(mergedVideoUrl);mergedVideoUrl=null;}
  const previousResults=output.querySelector("#sceneResults");
  if(previousResults) previousResults.remove();
@@ -453,6 +454,7 @@ async function generateVideo(){
    const url=Array.isArray(result.output)?result.output[0]:result.output;
    if(!url) throw new Error("Video adresi alınamadı.");
    generatedSceneUrls.push(url);
+   try{localStorage.setItem("aiShortsSceneUrls",JSON.stringify(generatedSceneUrls));}catch{}
    if(index<scenes.length-1){
     status.textContent=lang==="tr"?`Sahne ${sceneNumber}: sonraki sahne için son kare hazırlanıyor...`:`Scene ${sceneNumber}: preparing the final frame for the next scene...`;
     previousFrame=await extractLastFrame(url);
@@ -474,7 +476,7 @@ async function generateVideo(){
   }
   document.getElementById("outputText").textContent=lang==="tr"?`Üretilen sahneler hazır! Seçilen hedef süre: ${targetDuration} saniye.`:`Your scenes are ready! Selected target duration: ${targetDuration} seconds.`;
   status.textContent=lang==="tr"?(scenes.length>1?"Tüm sahneler tamamlandı ve önceki sahnelerin son kareleri referans olarak kullanıldı.":"Video üretimi tamamlandı."):(scenes.length>1?"All scenes completed using previous-scene final-frame references.":"Video generation completed.");
-  if(scenes.length>1){
+  if(generatedSceneUrls.length>1){
    const mergeButton=document.createElement("button");
    mergeButton.type="button";
    mergeButton.textContent=lang==="tr"?"🎞️ Sahneleri tek MP4 olarak birleştir":"🎞️ Merge scenes into one MP4";
