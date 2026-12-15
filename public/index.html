@@ -525,7 +525,7 @@ async function generateVideo(){
  }
  const enteredScenes=rawPrompt.split(/\n+/).map(x=>x.trim()).filter(Boolean);
  const scenes=enteredScenes.length===1
-  ? Array.from({length:sceneCount},(_,i)=>i===0?enteredScenes[0]:"Continue the previous scene naturally. Preserve the same characters, clothing, location, lighting and visual style. "+enteredScenes[0])
+  ? Array.from({length:sceneCount},(_,i)=>i===0?enteredScenes[0]:"Continue the story naturally from the previous scene. Preserve recurring subjects and their visual identity, and maintain visual consistency unless the story prompt calls for a change in location, action, or time. "+enteredScenes[0])
   : enteredScenes;
  if(scenes.length!==sceneCount){
   status.textContent=lang==="tr"?`Seçtiğin ${targetDuration} saniye için ${sceneCount} sahne açıklaması gerekli. Tek açıklama yazarsan sistem sahneleri otomatik devam ettirir; ayrı açıklama yazarsan her sahneyi ayrı satıra yaz.`:`For ${targetDuration} seconds, enter ${sceneCount} scene descriptions, or enter one description and the system will continue it automatically.`;
