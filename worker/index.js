@@ -131,7 +131,7 @@ async function getVideoStatus(request, id, env) {
   }
   const user = await authenticatedUser(request, env);
   if (!user) return json({ error: "Bu videoyu kontrol etmek için giriş yapmalısın." }, 401);
-  const owned = await env.DB.prepare("SELECT id FROM generation_jobs WHERE provider_prediction_id=? AND user_id=?").bind(id,user.id).first();
+  const owned = await env.DB.prepare("SELECT id,status,credits_charged FROM generation_jobs WHERE provider_prediction_id=? AND user_id=?").bind(id,user.id).first();
   if (!owned) return json({ error: "Video işi bulunamadı." }, 404);
 
   if (!/^[a-zA-Z0-9_-]{6,100}$/.test(id)) {
@@ -145,6 +145,23 @@ async function getVideoStatus(request, id, env) {
   const data = await upstream.json().catch(() => ({}));
   if (!upstream.ok) {
     return json({ error: data.detail || "Video durumu alınamadı." }, 502);
+  }
+
+  const outputUrl = Array.isArray(data.output) ? (data.output[0] || null) : (typeof data.output === "string" ? data.output : null);
+  if (data.status === "failed" || data.status === "canceled") {
+    const charged = Number(owned.credits_charged) || 0;
+    const refund = await env.DB.prepare(
+      "UPDATE generation_jobs SET status=?, credits_charged=0, updated_at=CURRENT_TIMESTAMP WHERE provider_prediction_id=? AND user_id=? AND credits_charged>0"
+    ).bind(data.status, id, user.id).run();
+    if (charged > 0 && refund.meta && refund.meta.changes === 1) {
+      await env.DB.prepare(
+        "UPDATE video_usage SET free_seconds_used=MAX(0,free_seconds_used-?), updated_at=CURRENT_TIMESTAMP WHERE user_id=?"
+      ).bind(charged, user.id).run();
+    }
+  } else {
+    await env.DB.prepare(
+      "UPDATE generation_jobs SET status=?, output_url=COALESCE(?,output_url), updated_at=CURRENT_TIMESTAMP WHERE provider_prediction_id=? AND user_id=?"
+    ).bind(data.status || "unknown", outputUrl, id, user.id).run();
   }
 
   return json({
