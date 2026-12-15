@@ -239,7 +239,7 @@ async function authRoute(request, env, pathname) {
     let body; try { body=await request.json(); } catch { return authJson({error:"Geçersiz istek."},400); }
     const email=typeof body.email==="string"?body.email.trim().toLowerCase():"";
     const password=typeof body.password==="string"?body.password:"";
-    if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email) || email.length>254) return authJson({error:"Geçerli bir e-posta adresi gir."},400);
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length>254) return authJson({error:"Geçerli bir e-posta adresi gir."},400);
     if (password.length<10 || password.length>128) return authJson({error:"Şifre 10-128 karakter olmalı."},400);
 
     // Create the user, free subscription and session atomically. A failed
