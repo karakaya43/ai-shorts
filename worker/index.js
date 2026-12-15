@@ -250,7 +250,7 @@ async function authRoute(request, env, pathname) {
       return authJson({error:"Hesap oluşturulamadı. Veritabanı tablolarını kontrol et."},500);
     }
     const token=randomHex(32), tokenHash=await sha256Hex(token);
-    const expires=new Date(Date.now()+30*24*60*60*1000).toISOString();
+    const expires=new Date(Date.now()+30*24*60*60*1000).toISOString().slice(0,19).replace("T"," ");
     await env.DB.prepare("INSERT INTO sessions (id,user_id,expires_at) VALUES (?,?,?)").bind(tokenHash,id,expires).run();
     return authJson({user:{id,email,plan:"free"},message:"Hesap oluşturuldu."},201,{"Set-Cookie":sessionCookie(token,30*24*60*60)});
   }
@@ -261,7 +261,7 @@ async function authRoute(request, env, pathname) {
     const user=await env.DB.prepare("SELECT id,email,password_hash,password_salt FROM users WHERE email=? COLLATE NOCASE").bind(email).first();
     if (!user || !password || await passwordHash(password,user.password_salt)!==user.password_hash) return authJson({error:"E-posta veya şifre hatalı."},401);
     const token=randomHex(32), tokenHash=await sha256Hex(token);
-    const expires=new Date(Date.now()+30*24*60*60*1000).toISOString();
+    const expires=new Date(Date.now()+30*24*60*60*1000).toISOString().slice(0,19).replace("T"," ");
     await env.DB.prepare("INSERT INTO sessions (id,user_id,expires_at) VALUES (?,?,?)").bind(tokenHash,user.id,expires).run();
     const sub=await env.DB.prepare("SELECT plan,status FROM subscriptions WHERE user_id=? ORDER BY created_at DESC LIMIT 1").bind(user.id).first();
     return authJson({user:{id:user.id,email:user.email,plan:sub?.plan||"free",subscriptionStatus:sub?.status||"active"}},200,{"Set-Cookie":sessionCookie(token,30*24*60*60)});
