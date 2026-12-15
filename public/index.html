@@ -330,11 +330,13 @@ async function mergeSharedVideos(){
 
 async function mergeGeneratedScenes(){
  const status=document.getElementById("status");
+ let mergeStage="başlangıç";
  const results=document.getElementById("sceneResults");
  const button=results?.querySelector("button");
  if(generatedSceneUrls.length<2){status.textContent=lang==="tr"?"Birleştirmek için en az iki sahne gerekli.":"At least two scenes are required.";return;}
  if(button)button.disabled=true;
  try{
+  mergeStage="FFmpeg modülleri yükleniyor";
   status.textContent=lang==="tr"?"MP4 birleştirme motoru yükleniyor...":"Loading MP4 merge engine...";
   const {FFmpeg}=await import("https://cdn.jsdelivr.net/npm/@ffmpeg/ffmpeg@0.12.10/dist/esm/index.js");
   const {toBlobURL}=await import("https://cdn.jsdelivr.net/npm/@ffmpeg/util@0.12.2/dist/esm/index.js");
@@ -375,11 +377,14 @@ async function mergeGeneratedScenes(){
     throw error;
    }finally{clearTimeout(timeout);}
   }
+  mergeStage="FFmpeg işçi dosyası indiriliyor";
   const workerURL=await loadAsset("https://cdn.jsdelivr.net/npm/@ffmpeg/ffmpeg@0.12.10/dist/umd/814.ffmpeg.js","text/javascript",lang==="tr"?"iPhone uyumlu FFmpeg işçisi indiriliyor":"Downloading iPhone-compatible FFmpeg worker");
+  mergeStage="FFmpeg çekirdek dosyaları indiriliyor";
   const [coreURL,wasmURL]=await Promise.all([
    loadAsset(base+"/ffmpeg-core.js","text/javascript",lang==="tr"?"FFmpeg JavaScript dosyası indiriliyor":"Downloading FFmpeg JavaScript"),
    loadAsset(base+"/ffmpeg-core.wasm","application/wasm",lang==="tr"?"FFmpeg motoru (yaklaşık 31 MB) indiriliyor":"Downloading FFmpeg engine (about 31 MB)")
   ]);
+  mergeStage="FFmpeg işçisi başlatılıyor";
   status.textContent=lang==="tr"?"iPhone uyumlu işçi başlatılıyor...":"Starting iPhone-compatible worker...";
   let loadTimer;
   try{
@@ -388,6 +393,7 @@ async function mergeGeneratedScenes(){
     new Promise((_,reject)=>{loadTimer=setTimeout(()=>reject(new Error(lang==="tr"?"FFmpeg işçisi 120 saniyede başlatılamadı. Sayfayı yenileyip tekrar dene.":"FFmpeg worker did not start within 120 seconds. Refresh and retry.")),120000);})
    ]);
   }finally{clearTimeout(loadTimer);}
+  mergeStage="Sahne videoları sunucudan alınıyor";
   const list=[];
   for(let i=0;i<generatedSceneUrls.length;i++){
    status.textContent=(lang==="tr"?"Sahneler indiriliyor: ":"Downloading scenes: ")+(i+1)+"/"+generatedSceneUrls.length;
@@ -399,12 +405,14 @@ async function mergeGeneratedScenes(){
    list.push("file '"+name+"'");
   }
   await ffmpeg.writeFile("list.txt",new TextEncoder().encode(list.join("\n")));
+  mergeStage="Sahneler MP4 olarak birleştiriliyor";
   status.textContent=lang==="tr"?"Sahneler birleştiriliyor...":"Merging scenes...";
   let exitCode=await ffmpeg.exec(["-f","concat","-safe","0","-i","list.txt","-c","copy","merged.mp4"]);
   if(exitCode!==0){
    exitCode=await ffmpeg.exec(["-f","concat","-safe","0","-i","list.txt","-c:v","libx264","-preset","ultrafast","-crf","27","-c:a","aac","merged.mp4"]);
   }
   if(exitCode!==0)throw new Error(lang==="tr"?"MP4 birleştirme başarısız oldu.":"MP4 merge failed.");
+  mergeStage="Oluşturulan MP4 okunuyor";
   const output=await ffmpeg.readFile("merged.mp4");
   if(mergedVideoUrl)URL.revokeObjectURL(mergedVideoUrl);
   mergedVideoUrl=URL.createObjectURL(new Blob([output.buffer],{type:"video/mp4"}));
@@ -423,7 +431,11 @@ async function mergeGeneratedScenes(){
   results.appendChild(card);
   status.textContent=lang==="tr"?"Birleştirme tamamlandı. MP4 dosyan hazır.":"Merge complete. Your MP4 is ready.";
  }catch(error){
-  status.textContent=(lang==="tr"?"Birleştirme hatası: ":"Merge error: ")+error.message;
+  console.error("AI SHORTS merge failure",mergeStage,error);
+  let detail=(error&&error.message)?error.message:(typeof error==="string"?error:"");
+  if(!detail){try{detail=JSON.stringify(error);}catch{}}
+  if(!detail||detail==="{}")detail="Ayrıntı alınamadı ("+String(error)+")";
+  status.textContent=(lang==="tr"?"Birleştirme hatası ["+mergeStage+"]: ":"Merge error ["+mergeStage+"]: ")+detail.slice(0,220);
  }finally{
   if(button)button.disabled=false;
  }
