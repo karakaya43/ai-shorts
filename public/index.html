@@ -375,12 +375,19 @@ async function mergeGeneratedScenes(){
     throw error;
    }finally{clearTimeout(timeout);}
   }
+  const workerURL=await loadAsset("https://cdn.jsdelivr.net/npm/@ffmpeg/ffmpeg@0.12.10/dist/umd/814.ffmpeg.js","text/javascript",lang==="tr"?"iPhone uyumlu FFmpeg işçisi indiriliyor":"Downloading iPhone-compatible FFmpeg worker");
   const [coreURL,wasmURL]=await Promise.all([
    loadAsset(base+"/ffmpeg-core.js","text/javascript",lang==="tr"?"FFmpeg JavaScript dosyası indiriliyor":"Downloading FFmpeg JavaScript"),
    loadAsset(base+"/ffmpeg-core.wasm","application/wasm",lang==="tr"?"FFmpeg motoru (yaklaşık 31 MB) indiriliyor":"Downloading FFmpeg engine (about 31 MB)")
   ]);
-  status.textContent=lang==="tr"?"Motor başlatılıyor...":"Starting engine...";
-  await ffmpeg.load({coreURL,wasmURL});
+  status.textContent=lang==="tr"?"iPhone uyumlu işçi başlatılıyor...":"Starting iPhone-compatible worker...";
+  let loadTimer;
+  try{
+   await Promise.race([
+    ffmpeg.load({coreURL,wasmURL,classWorkerURL:workerURL}),
+    new Promise((_,reject)=>{loadTimer=setTimeout(()=>reject(new Error(lang==="tr"?"FFmpeg işçisi 120 saniyede başlatılamadı. Sayfayı yenileyip tekrar dene.":"FFmpeg worker did not start within 120 seconds. Refresh and retry.")),120000);})
+   ]);
+  }finally{clearTimeout(loadTimer);}
   const list=[];
   for(let i=0;i<generatedSceneUrls.length;i++){
    status.textContent=(lang==="tr"?"Sahneler indiriliyor: ":"Downloading scenes: ")+(i+1)+"/"+generatedSceneUrls.length;
