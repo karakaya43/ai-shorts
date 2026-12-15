@@ -64,7 +64,7 @@ async function createVideo(request, env) {
   }
 
   const requestedSeconds = Number(body.duration || 6);
-  if (requestedSeconds !== 6) return json({ error: "Bu üretim modeli şu anda sahne başına 6 saniye destekliyor." }, 400);
+  if (!Number.isInteger(requestedSeconds) || requestedSeconds < 4 || requestedSeconds > 15) return json({ error: "Her sahne 4-15 saniye arasında olmalı." }, 400);
 
   const fullPrompt = [
     prompt,
@@ -73,7 +73,7 @@ async function createVideo(request, env) {
     "Create a coherent short video."
   ].join(", ");
 
-  const input = { prompt: fullPrompt, prompt_optimizer: true };
+  const input = { prompt: fullPrompt, prompt_optimizer: true, duration: requestedSeconds, resolution: "768P", ratio: body.format || "9:16" };
   if (body.firstFrameImage !== undefined) {
     if (
       typeof body.firstFrameImage !== "string" ||
@@ -88,8 +88,8 @@ async function createVideo(request, env) {
   // Reserve one 6-second scene only after every local validation has passed.
   if (!isPro) {
     const reservation = await env.DB.prepare(
-      "INSERT INTO video_usage (user_id, free_seconds_used) VALUES (?, 6) ON CONFLICT(user_id) DO UPDATE SET free_seconds_used=free_seconds_used+6, updated_at=CURRENT_TIMESTAMP WHERE free_seconds_used+6<=30"
-    ).bind(user.id).run();
+      "INSERT INTO video_usage (user_id, free_seconds_used) VALUES (?, ?) ON CONFLICT(user_id) DO UPDATE SET free_seconds_used=free_seconds_used+excluded.free_seconds_used, updated_at=CURRENT_TIMESTAMP WHERE free_seconds_used+excluded.free_seconds_used<=30"
+    ).bind(user.id, requestedSeconds).run();
     if (!reservation.meta || reservation.meta.changes !== 1) {
       const usage = await env.DB.prepare("SELECT free_seconds_used FROM video_usage WHERE user_id=?").bind(user.id).first();
       const used = usage?.free_seconds_used || 0;
@@ -100,14 +100,14 @@ async function createVideo(request, env) {
   const releaseReservation = async () => {
     if (!isPro) {
       await env.DB.prepare(
-        "UPDATE video_usage SET free_seconds_used=MAX(0,free_seconds_used-6), updated_at=CURRENT_TIMESTAMP WHERE user_id=?"
-      ).bind(user.id).run();
+        "UPDATE video_usage SET free_seconds_used=MAX(0,free_seconds_used-?), updated_at=CURRENT_TIMESTAMP WHERE user_id=?"
+      ).bind(requestedSeconds, user.id).run();
     }
   };
 
   let upstream;
   try {
-    upstream = await fetch("https://api.replicate.com/v1/models/minimax/video-01/predictions", {
+    upstream = await fetch("https://api.replicate.com/v1/models/minimax/h3/predictions", {
       method: "POST",
       headers: {
         "Authorization": "Bearer " + env.REPLICATE_API_TOKEN,
@@ -134,7 +134,7 @@ async function createVideo(request, env) {
   try {
     await env.DB.prepare(
       "INSERT INTO generation_jobs (id,user_id,provider_prediction_id,status,prompt,credits_charged) VALUES (?,?,?,?,?,?)"
-    ).bind(crypto.randomUUID(), user.id, data.id, data.status || "starting", prompt, isPro ? 0 : 6).run();
+    ).bind(crypto.randomUUID(), user.id, data.id, data.status || "starting", prompt, isPro ? 0 : requestedSeconds).run();
   } catch (error) {
     await releaseReservation();
     console.error("AI SHORTS generation job persistence error:", error);
