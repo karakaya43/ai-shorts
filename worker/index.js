@@ -216,9 +216,18 @@ async function sha256Hex(value) {
 }
 async function passwordHash(password, saltHex) {
   const salt = Uint8Array.from(saltHex.match(/.{2}/g), x => parseInt(x, 16));
-  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(password), {name:"PBKDF2"}, false, ["deriveBits"]);
-  const bits = await crypto.subtle.deriveBits({name:"PBKDF2",salt,iterations:120000,hash:"SHA-256"}, key, 256);
-  return bytesToHex(bits);
+  let key;
+  try {
+    key = await crypto.subtle.importKey("raw", new TextEncoder().encode(password), {name:"PBKDF2"}, false, ["deriveBits"]);
+  } catch (error) {
+    throw new Error("PBKDF2_IMPORT:" + (error?.name || "UnknownError"));
+  }
+  try {
+    const bits = await crypto.subtle.deriveBits({name:"PBKDF2",salt,iterations:120000,hash:"SHA-256"}, key, 256);
+    return bytesToHex(bits);
+  } catch (error) {
+    throw new Error("PBKDF2_DERIVE:" + (error?.name || "UnknownError"));
+  }
 }
 function sessionCookie(token, maxAge) {
   return "__Host-ai_shorts_session=" + token + "; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=" + maxAge;
@@ -309,7 +318,7 @@ export default {
         console.error("AI SHORTS auth route failure:", error);
         // Return a non-sensitive diagnostic category so production failures
         // can be identified without exposing stack traces or credentials.
-        const diagnostic = error && typeof error.name === "string" ? error.name : "UnknownError";
+        const diagnostic = String(error?.message || error?.name || "UnknownError").replace(/[\\r\\n\\t]+/g," ").slice(0,160);
         return authJson({
           error:"Hesap işlemi sırasında sunucu hatası oluştu.",
           code:"AUTH_INTERNAL_ERROR",
