@@ -86,6 +86,20 @@ async function createVideo(request, env) {
     }
     input.first_frame_image = body.firstFrameImage;
   }
+  if (body.referenceImages !== undefined) {
+    if (
+      !Array.isArray(body.referenceImages) ||
+      body.referenceImages.length > 3 ||
+      body.referenceImages.some(image =>
+        typeof image !== "string" ||
+        image.length > 240000 ||
+        !/^data:image\\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(image)
+      )
+    ) {
+      return json({ error: "Karakter / mekân referans görselleri geçersiz veya çok büyük." }, 400);
+    }
+    if (body.referenceImages.length) input.reference_image_urls = body.referenceImages;
+  }
 
   // Reserve one 6-second scene only after every local validation has passed.
   if (!isPro) {
