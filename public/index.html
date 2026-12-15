@@ -105,7 +105,7 @@ footer{text-align:center;color:#77718e;padding:30px;font-size:13px}
    <option value="24">24 saniye</option>
    <option value="30">30 saniye</option>
   </select>
-  <p class="subtitle" id="durationNote">Video, seçtiğin toplam süreye ulaşmak için 6 saniyelik sahneler halinde üretilir. İlk sürümde en fazla 30 saniye seçebilirsin.</p>
+  <p class="subtitle" id="durationNote">Video, seçtiğin toplam süreye ulaşmak için 4-15 saniyelik sahneler halinde üretilir. İlk sürümde en fazla 30 saniye seçebilirsin.</p>
 
   <p class="subtitle" id="sceneNote">Tek açıklama yazarsan sonraki sahneler otomatik devam eder. Farklı sahne açıklamaları istiyorsan her birini ayrı satıra yaz. Her sahne ayrı bir AI üretimi ve kredi kullanır.</p>
 
@@ -217,7 +217,7 @@ function changeLang(){
  document.getElementById("subtitle").textContent=en?"Create short videos easily with AI.":"Yapay zeka ile kısa videolarını kolayca tasarla.";
  document.getElementById("promptLabel").textContent=en?"Describe your video / scenes":"Video fikrin ve sahnelerin";
  document.getElementById("durationLabel").textContent=en?"Video duration":"Video süresi";
- document.getElementById("durationNote").textContent=en?"The selected total length is assembled from 6-second generated scenes. Up to 30 seconds is available in this first version.":"Video, seçtiğin toplam süreye ulaşmak için 6 saniyelik sahneler halinde üretilir. İlk sürümde en fazla 30 saniye seçebilirsin.";
+ document.getElementById("durationNote").textContent=en?"The selected total length is assembled from 4-15 second scenes. Up to 30 seconds is available in this first version.":"Video, seçtiğin toplam süreye ulaşmak için 6 saniyelik sahneler halinde üretilir. İlk sürümde en fazla 30 saniye seçebilirsin.";
  document.getElementById("sceneNote").textContent=en?"Enter one prompt for automatic scene continuation, or one scene description per line. Each generated scene uses credits.":"Tek açıklama yazarsan sonraki sahneler otomatik devam eder. Farklı sahne açıklamaları istiyorsan her birini ayrı satıra yaz. Her sahne ayrı bir AI üretimi ve kredi kullanır.";
  document.getElementById("styleLabel").textContent=en?"Video style":"Video tarzı";
  document.getElementById("formatLabel").textContent=en?"Video format":"Video formatı";
@@ -329,7 +329,8 @@ async function generateVideo(){
  const button=document.getElementById("generate");
  const output=document.getElementById("output");
  const targetDuration=Number(document.getElementById("duration").value);
- const sceneCount=Math.ceil(targetDuration/6);
+ const sceneCount=Math.ceil(targetDuration/15);
+ const sceneDurations=Array.from({length:sceneCount},(_,i)=>Math.floor(targetDuration/sceneCount)+(i<targetDuration%sceneCount?1:0));
  if(!rawPrompt){
   status.textContent=lang==="tr"?"Önce video fikrini yazmalısın.":"Please enter your video idea first.";
   return;
@@ -378,7 +379,7 @@ async function generateVideo(){
    status.textContent=lang==="tr"?`Sahne ${sceneNumber}/${scenes.length}: istek gönderiliyor...`:`Scene ${sceneNumber}/${scenes.length}: submitting...`;
    const scenePrompt=scenes.length===1?scenes[index]:
     "Scene "+sceneNumber+" of "+scenes.length+". Keep visual continuity with the same characters, clothing, location, lighting and cinematic style described in the overall story. "+scenes[index];
-   const requestBody={prompt:scenePrompt,style:document.getElementById("style").value,format:document.getElementById("format").value,duration:6};
+   const requestBody={prompt:scenePrompt,style:document.getElementById("style").value,format:document.getElementById("format").value,duration:sceneDurations[index]};
    if(previousFrame) requestBody.firstFrameImage=previousFrame;
    const response=await fetch("/api/generate",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(requestBody)});
    const job=await response.json();
