@@ -239,19 +239,26 @@ async function authRoute(request, env, pathname) {
     let body; try { body=await request.json(); } catch { return authJson({error:"Geçersiz istek."},400); }
     const email=typeof body.email==="string"?body.email.trim().toLowerCase():"";
     const password=typeof body.password==="string"?body.password:"";
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length>254) return authJson({error:"Geçerli bir e-posta adresi gir."},400);
+    if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email) || email.length>254) return authJson({error:"Geçerli bir e-posta adresi gir."},400);
     if (password.length<10 || password.length>128) return authJson({error:"Şifre 10-128 karakter olmalı."},400);
+
+    // Create the user, free subscription and session atomically. A failed
+    // session insert must not leave behind an account that cannot sign in.
     const id=crypto.randomUUID(), salt=randomHex(16), hash=await passwordHash(password,salt);
-    try {
-      await env.DB.prepare("INSERT INTO users (id,email,password_hash,password_salt) VALUES (?,?,?,?)").bind(id,email,hash,salt).run();
-      await env.DB.prepare("INSERT INTO subscriptions (id,user_id,plan,status) VALUES (?,?,?,?)").bind(crypto.randomUUID(),id,"free","active").run();
-    } catch (error) {
-      if (String(error).toLowerCase().includes("unique")) return authJson({error:"Bu e-posta adresi zaten kayıtlı."},409);
-      return authJson({error:"Hesap oluşturulamadı. Veritabanı tablolarını kontrol et."},500);
-    }
     const token=randomHex(32), tokenHash=await sha256Hex(token);
     const expires=new Date(Date.now()+30*24*60*60*1000).toISOString().slice(0,19).replace("T"," ");
-    await env.DB.prepare("INSERT INTO sessions (id,user_id,expires_at) VALUES (?,?,?)").bind(tokenHash,id,expires).run();
+    try {
+      await env.DB.batch([
+        env.DB.prepare("INSERT INTO users (id,email,password_hash,password_salt) VALUES (?,?,?,?)").bind(id,email,hash,salt),
+        env.DB.prepare("INSERT INTO subscriptions (id,user_id,plan,status) VALUES (?,?,?,?)").bind(crypto.randomUUID(),id,"free","active"),
+        env.DB.prepare("INSERT INTO sessions (id,user_id,expires_at) VALUES (?,?,?)").bind(tokenHash,id,expires)
+      ]);
+    } catch (error) {
+      const detail=String(error || "");
+      console.error("AI SHORTS registration transaction failed:", error);
+      if (/unique|constraint.*email/i.test(detail)) return authJson({error:"Bu e-posta adresi zaten kayıtlı."},409);
+      return authJson({error:"Hesap oluşturulamadı. D1 veritabanı tablolarının güncel olduğundan emin olun."},500);
+    }
     return authJson({user:{id,email,plan:"free"},message:"Hesap oluşturuldu."},201,{"Set-Cookie":sessionCookie(token,30*24*60*60)});
   }
   if (pathname==="/api/auth/login" && request.method==="POST") {
