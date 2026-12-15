@@ -223,7 +223,7 @@ async function passwordHash(password, saltHex) {
     throw new Error("PBKDF2_IMPORT:" + (error?.name || "UnknownError"));
   }
   try {
-    const bits = await crypto.subtle.deriveBits({name:"PBKDF2",salt,iterations:120000,hash:{name:"SHA-256"}}, key, 256);
+    const bits = await crypto.subtle.deriveBits({name:"PBKDF2",salt,iterations:120000,hash:"SHA-256"}, key, 256);
     return bytesToHex(bits);
   } catch (error) {
     throw new Error("PBKDF2_DERIVE:" + (error?.name || "UnknownError"));
