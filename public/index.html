@@ -313,7 +313,7 @@ async function mergeGeneratedScenes(){
   const list=[];
   for(let i=0;i<generatedSceneUrls.length;i++){
    status.textContent=(lang==="tr"?"Sahneler indiriliyor: ":"Downloading scenes: ")+(i+1)+"/"+generatedSceneUrls.length;
-   const response=await fetch(generatedSceneUrls[i]);
+   const response=await fetch("/api/media?url="+encodeURIComponent(generatedSceneUrls[i]),{credentials:"same-origin",cache:"no-store"});
    if(!response.ok)throw new Error(lang==="tr"?"Video dosyası indirilemedi.":"Could not download a scene.");
    const bytes=new Uint8Array(await response.arrayBuffer());
    const name="scene"+i+".mp4";
