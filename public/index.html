@@ -141,6 +141,7 @@ footer{text-align:center;color:#77718e;padding:30px;font-size:13px}
    <div style="font-size:32px">🎬</div>
    <p id="outputText">Oluşturduğun videolar burada görünecek.</p>
    <div id="status" class="status"></div>
+   <button type="button" id="mergeSharedVideosButton" class="generate" style="margin-top:14px;background:#4c1d95" onclick="mergeSharedVideos()">🎞️ Paylaştığım 2 videoyu tek MP4 yap</button>
   </div>
  </section>
 </main>
@@ -290,6 +291,40 @@ async function extractLastFrame(videoUrl){
  }
 }
 
+
+
+
+const SHARED_VIDEO_URLS = [
+ "https://replicate.delivery/xezq/B9uh4uSabOqqP9B8YsMCF7fE4Afvwc20dYs79aomTm5JotrXA/tmpftvzv698.mp4",
+ "https://replicate.delivery/xezq/0Is4Pem0A6Q5ay9cW6MnJWf0ygUZd1RG1jxuRHrCJrCNhtrXA/tmpn58crvuy.mp4"
+];
+
+async function mergeSharedVideos(){
+ const status=document.getElementById("status");
+ const output=document.getElementById("output");
+ const button=document.getElementById("mergeSharedVideosButton");
+ if(button)button.disabled=true;
+ try{
+  generatedSceneUrls=SHARED_VIDEO_URLS.slice();
+  const previous=document.getElementById("sceneResults");
+  if(previous)previous.remove();
+  const results=document.createElement("div");
+  results.id="sceneResults";
+  results.style="display:grid;gap:14px;margin-top:16px;text-align:left";
+  const action=document.createElement("button");
+  action.type="button";
+  action.textContent=lang==="tr"?"Videoları birleştir":"Merge videos";
+  action.style="width:100%;padding:14px;border:0;border-radius:10px;background:#7c3aed;color:white;font-weight:bold";
+  results.appendChild(action);
+  output.appendChild(results);
+  action.onclick=mergeGeneratedScenes;
+  await mergeGeneratedScenes();
+ }catch(error){
+  status.textContent=(lang==="tr"?"Birleştirme başlatılamadı: ":"Could not start merge: ")+error.message;
+ }finally{
+  if(button)button.disabled=false;
+ }
+}
 
 async function mergeGeneratedScenes(){
  const status=document.getElementById("status");
