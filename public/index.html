@@ -434,7 +434,9 @@ async function generateVideo(){
  }
  if(sceneCount>1 && !confirm(lang==="tr"?`${sceneCount} ayrı video üretilecek. Her sahne Replicate kredisi kullanır. Devam edilsin mi?`:`${sceneCount} separate videos will be generated. Each scene uses Replicate credits. Continue?`)) return;
  button.disabled=true;
- // Keep earlier scene URLs so separately generated clips can also be merged in this browser.
+ // Start a clean project: never mix clips or character references from an earlier generation.
+ generatedSceneUrls=[];
+ try{localStorage.setItem("aiShortsSceneUrls","[]");localStorage.removeItem(CHARACTER_FRAME_KEY);}catch{}
  if(mergedVideoUrl){URL.revokeObjectURL(mergedVideoUrl);mergedVideoUrl=null;}
  const previousResults=output.querySelector("#sceneResults");
  if(previousResults) previousResults.remove();
@@ -443,8 +445,8 @@ async function generateVideo(){
  results.style="display:grid;gap:18px;margin-top:18px";
  output.appendChild(results);
  try{
+  // Each new video starts with a fresh first scene; only scenes in this run share frames.
   let previousFrame=null;
-  try{previousFrame=localStorage.getItem(CHARACTER_FRAME_KEY)||null;}catch{}
   for(let index=0;index<scenes.length;index++){
    const sceneNumber=index+1;
    status.textContent=lang==="tr"?`Sahne ${sceneNumber}/${scenes.length}: istek gönderiliyor...`:`Scene ${sceneNumber}/${scenes.length}: submitting...`;
