@@ -152,6 +152,7 @@ let lang="tr";
 let generatedSceneUrls=[];
 try{generatedSceneUrls=JSON.parse(localStorage.getItem("aiShortsSceneUrls")||"[]");if(!Array.isArray(generatedSceneUrls))generatedSceneUrls=[];}catch{generatedSceneUrls=[];}
 let mergedVideoUrl=null;
+const CHARACTER_FRAME_KEY="aiShortsContinuityFrame";
 
 async function refreshAccount(){
  const label=document.getElementById("accountStatus");
@@ -430,11 +431,12 @@ async function generateVideo(){
  output.appendChild(results);
  try{
   let previousFrame=null;
+  try{previousFrame=localStorage.getItem(CHARACTER_FRAME_KEY)||null;}catch{}
   for(let index=0;index<scenes.length;index++){
    const sceneNumber=index+1;
    status.textContent=lang==="tr"?`Sahne ${sceneNumber}/${scenes.length}: istek gönderiliyor...`:`Scene ${sceneNumber}/${scenes.length}: submitting...`;
-   const scenePrompt=scenes.length===1?scenes[index]:
-    "Scene "+sceneNumber+" of "+scenes.length+". Keep visual continuity with the same characters, clothing, location, lighting and cinematic style described in the overall story. "+scenes[index];
+   const continuityInstruction=" STRICT CONTINUITY: Match the exact same child from the supplied previous-frame image. Do not change age, face, facial proportions, hairstyle, hair color, skin tone, body size, height, clothing, or shoes. The child must remain the identical person, not an older or younger version. Preserve the same beach, sunset, lighting, color grade and camera perspective. Continue motion naturally from the exact reference frame. No redesign, no time jump, no character substitution.";
+   const scenePrompt=(scenes.length===1?scenes[index]:"Scene "+sceneNumber+" of "+scenes.length+". "+scenes[index])+ (previousFrame?continuityInstruction:"");
    const requestBody={prompt:scenePrompt,style:document.getElementById("style").value,format:document.getElementById("format").value,duration:sceneDurations[index]};
    if(previousFrame) requestBody.firstFrameImage=previousFrame;
    const response=await fetch("/api/generate",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(requestBody)});
@@ -455,10 +457,9 @@ async function generateVideo(){
    if(!url) throw new Error("Video adresi alınamadı.");
    generatedSceneUrls.push(url);
    try{localStorage.setItem("aiShortsSceneUrls",JSON.stringify(generatedSceneUrls));}catch{}
-   if(index<scenes.length-1){
-    status.textContent=lang==="tr"?`Sahne ${sceneNumber}: sonraki sahne için son kare hazırlanıyor...`:`Scene ${sceneNumber}: preparing the final frame for the next scene...`;
-    previousFrame=await extractLastFrame(url);
-   }
+   status.textContent=lang==="tr"?`Sahne ${sceneNumber}: karakter devamlılığı için son kare kaydediliyor...`:`Scene ${sceneNumber}: saving the continuity frame...`;
+   previousFrame=await extractLastFrame(url);
+   try{localStorage.setItem(CHARACTER_FRAME_KEY,previousFrame);}catch(e){throw new Error(lang==="tr"?"Karakter referansı bu cihazda saklanamadı.":"Could not save the character reference on this device.");}
    const card=document.createElement("section");
    card.style="padding:14px;background:#0d0b19;border:1px solid #44375f;border-radius:12px";
    const title=document.createElement("strong");
