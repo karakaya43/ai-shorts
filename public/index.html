@@ -48,6 +48,9 @@ select{min-height:48px}
  color:white;font-weight:bold;font-size:17px;
 }
 .generate:active{opacity:.8}
+.test-mode{display:flex;align-items:flex-start;gap:10px;margin-top:18px;padding:14px;border:1px solid #8b6b32;border-radius:12px;background:#211a12;color:#fcdca0;line-height:1.45}
+.test-mode input{width:20px;height:20px;accent-color:#a855f7;flex:0 0 auto;margin-top:2px}
+.test-mode small{display:block;color:#c9b58d;margin-top:4px}
 .output{
  margin-top:22px;padding:20px;
  border:1px dashed #594783;border-radius:14px;
@@ -124,6 +127,11 @@ footer{text-align:center;color:#77718e;padding:30px;font-size:13px}
    <option value="16:9">Yatay (16:9)</option>
    <option value="1:1">Kare (1:1)</option>
   </select>
+
+  <label class="test-mode" for="testMode">
+   <input id="testMode" type="checkbox">
+   <span><strong id="testModeTitle">TEST MODU — Gerçek AI üretimi yapmaz</strong><small id="testModeNote">Sahne akışını ve ayarları ücretsiz denemek için aç. Replicate servisine bağlanmaz, bakiye ve ücretsiz saniye harcamaz.</small></span>
+  </label>
 
   <button class="generate" id="generate" onclick="generateVideo()">
    ✨ Video Oluştur
@@ -225,6 +233,8 @@ function changeLang(){
  document.getElementById("styleLabel").textContent=en?"Video style":"Video tarzı";
  document.getElementById("formatLabel").textContent=en?"Video format":"Video formatı";
  document.getElementById("generate").textContent=en?"✨ Generate Video":"✨ Video Oluştur";
+ document.getElementById("testModeTitle").textContent=en?"TEST MODE — No real AI generation":"TEST MODU — Gerçek AI üretimi yapmaz";
+ document.getElementById("testModeNote").textContent=en?"Try the scene flow and settings for free. No Replicate request, provider balance, or free seconds are used.":"Sahne akışını ve ayarları ücretsiz denemek için aç. Replicate servisine bağlanmaz, bakiye ve ücretsiz saniye harcamaz.";
  document.getElementById("outputText").textContent=en?"Your videos will appear here.":"Oluşturduğun videolar burada görünecek.";
  document.getElementById("prompt").placeholder=en?"Write one scene per line for multi-scene generation...":"Birden fazla sahne için her sahneyi ayrı satıra yaz...";
  checkServiceHealth();
@@ -326,6 +336,39 @@ async function mergeGeneratedScenes(){
  }
 }
 
+function runLocalTestMode(scenes,sceneDurations,targetDuration){
+ const output=document.getElementById("output");
+ const status=document.getElementById("status");
+ const results=document.createElement("div");
+ results.id="sceneResults";
+ results.style="display:grid;gap:12px;margin-top:18px";
+ for(let i=0;i<scenes.length;i++){
+  const card=document.createElement("section");
+  card.style="padding:14px;background:#211a12;border:1px solid #8b6b32;border-radius:12px;text-align:left";
+  const title=document.createElement("strong");
+  title.textContent=(lang==="tr"?"TEST SAHNESİ ":"TEST SCENE ")+(i+1)+" · "+sceneDurations[i]+"s";
+  const description=document.createElement("p");
+  description.style="color:#e8d7b4;line-height:1.5;overflow-wrap:anywhere";
+  description.textContent=scenes[i];
+  const details=document.createElement("p");
+  details.style="color:#c9b58d;font-size:13px;margin-bottom:0";
+  details.textContent=i===0
+   ? (lang==="tr"?"İlk sahne · referans başlangıcı":"First scene · reference starting point")
+   : (lang==="tr"?"Önceki sahne referansıyla devam akışı simüle edildi":"Continuation with previous-scene reference simulated");
+  card.append(title,description,details);
+  results.appendChild(card);
+ }
+ const notice=document.createElement("p");
+ notice.style="padding:14px;border:1px dashed #8b6b32;border-radius:10px;color:#fcdca0;line-height:1.5";
+ notice.textContent=lang==="tr"
+  ? "TEST TAMAMLANDI: "+scenes.length+" sahnelik akış kontrol edildi ("+targetDuration+" saniye). Gerçek video oluşturulmadı; Replicate servisine istek gönderilmedi ve hiçbir kullanım hakkı düşülmedi."
+  : "TEST COMPLETE: "+scenes.length+"-scene flow checked ("+targetDuration+" seconds). No real video was created, no Replicate request was sent, and no usage allowance was consumed.";
+ results.appendChild(notice);
+ output.appendChild(results);
+ document.getElementById("outputText").textContent=lang==="tr"?"Test sahneleri (gerçek video değildir):":"Test scenes (not real video):";
+ status.textContent=lang==="tr"?"Ücretsiz test modu başarıyla tamamlandı.":"Free test mode completed successfully.";
+}
+
 async function generateVideo(){
  const rawPrompt=document.getElementById("prompt").value.trim();
  const status=document.getElementById("status");
@@ -350,7 +393,16 @@ async function generateVideo(){
   status.textContent=lang==="tr"?"Her sahne açıklaması çok uzun. Lütfen kısalt.":"A scene description is too long. Please shorten it.";
   return;
  }
- // Check the complete selected duration before starting any scene, avoiding partial runs.
+ // Test mode is fully local: it exits before usage checks and provider API calls.
+ if(document.getElementById("testMode").checked){
+  button.disabled=true;
+  const oldResults=output.querySelector("#sceneResults");
+  if(oldResults)oldResults.remove();
+  try{runLocalTestMode(scenes,sceneDurations,targetDuration);}
+  finally{button.disabled=false;}
+  return;
+ }
+ // Check the complete selected duration before starting any scene.
  try{
   const usageResponse=await fetch("/api/usage",{cache:"no-store",credentials:"same-origin"});
   const usage=await usageResponse.json();
