@@ -254,10 +254,20 @@ async function authRoute(request, env, pathname) {
         env.DB.prepare("INSERT INTO sessions (id,user_id,expires_at) VALUES (?,?,?)").bind(tokenHash,id,expires)
       ]);
     } catch (error) {
-      const detail=String(error || "");
+      const detail=String(error?.message || error || "");
       console.error("AI SHORTS registration transaction failed:", error);
-      if (/unique|constraint.*email/i.test(detail)) return authJson({error:"Bu e-posta adresi zaten kayıtlı."},409);
-      return authJson({error:"Hesap oluşturulamadı. D1 veritabanı tablolarının güncel olduğundan emin olun."},500);
+      if (/unique|constraint.*users\.email|users\.email/i.test(detail)) {
+        return authJson({error:"Bu e-posta adresi zaten kayıtlı. Giriş yapmayı dene.",code:"EMAIL_ALREADY_EXISTS"},409);
+      }
+      // Return a bounded, non-secret database diagnostic so production D1
+      // schema/constraint failures can be fixed without exposing credentials.
+      const safeDetail=detail.replace(/[\r\n\t]+/g," ").slice(0,240);
+      return authJson({
+        error:"Hesap oluşturulamadı.",
+        code:"REGISTRATION_DB_ERROR",
+        diagnostic:safeDetail || "UnknownDatabaseError",
+        hint:"D1 users, subscriptions ve sessions tablolarının sütunlarını kontrol et."
+      },500);
     }
     return authJson({user:{id,email,plan:"free"},message:"Hesap oluşturuldu."},201,{"Set-Cookie":sessionCookie(token,30*24*60*60)});
   }
