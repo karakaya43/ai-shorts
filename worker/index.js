@@ -38,7 +38,7 @@ async function authenticatedUser(request, env) {
   if (!token) return null;
   const tokenHash = await sha256Hex(token);
   return await env.DB.prepare(
-    "SELECT u.id,u.email,s.plan,s.status FROM sessions x JOIN users u ON u.id=x.user_id LEFT JOIN subscriptions s ON s.user_id=u.id WHERE x.id=? AND x.expires_at>datetime('now') ORDER BY s.created_at DESC LIMIT 1"
+    "SELECT u.id,u.email,COALESCE(s.plan,'free') AS plan,COALESCE(s.status,'active') AS status FROM sessions x JOIN users u ON u.id=x.user_id LEFT JOIN subscriptions s ON s.user_id=u.id WHERE x.id=? AND x.expires_at>datetime('now') ORDER BY s.created_at DESC LIMIT 1"
   ).bind(tokenHash).first();
 }
 
@@ -257,14 +257,19 @@ export default {
     }
 
     if (url.pathname === "/api/health" && request.method === "GET") {
+      const requiredTables = ["users","sessions","subscriptions","credit_ledger","campaign_codes","campaign_redemptions","payment_events","generation_jobs","video_usage"];
       let databaseReady = false;
+      let missingTables = requiredTables;
       if (env.DB) {
         try {
-          await env.DB.prepare("SELECT id FROM users LIMIT 1").first();
-          await env.DB.prepare("SELECT free_seconds_used FROM video_usage LIMIT 1").first();
-          databaseReady = true;
-        } catch {
-          databaseReady = false;
+          const result = await env.DB.prepare(
+            "SELECT name FROM sqlite_master WHERE type='table' AND name IN (" + requiredTables.map(() => "?").join(",") + ")"
+          ).bind(...requiredTables).all();
+          const found = new Set((result.results || []).map(row => row.name));
+          missingTables = requiredTables.filter(name => !found.has(name));
+          databaseReady = missingTables.length === 0;
+        } catch (error) {
+          console.error("AI SHORTS database health check failed:", error);
         }
       }
       return json({
@@ -272,6 +277,7 @@ export default {
         tokenConfigured: Boolean(env.REPLICATE_API_TOKEN),
         databaseConfigured: Boolean(env.DB),
         schemaReady: databaseReady,
+        missingTables,
         accountApi: Boolean(env.DB) && databaseReady
       });
     }
