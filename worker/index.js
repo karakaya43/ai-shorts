@@ -330,9 +330,21 @@ export default {
     }
 
     if (url.pathname === "/api/health" && request.method === "GET") {
-      const requiredTables = ["users","sessions","subscriptions","credit_ledger","campaign_codes","campaign_redemptions","payment_events","generation_jobs","video_usage"];
+      const requiredColumns = {
+        users: ["id","email","password_hash","password_salt","role","created_at"],
+        sessions: ["id","user_id","expires_at","created_at"],
+        subscriptions: ["id","user_id","plan","status","created_at"],
+        credit_ledger: ["id","user_id","amount","reason","created_at"],
+        campaign_codes: ["id","code_hash","bonus_days","max_uses","used_count","starts_at"],
+        campaign_redemptions: ["id","campaign_id","user_id","redeemed_at"],
+        payment_events: ["id","provider","provider_event_id","user_id","event_type","processed_at"],
+        generation_jobs: ["id","user_id","provider_prediction_id","status","prompt","output_url","credits_charged","created_at","updated_at"],
+        video_usage: ["user_id","free_seconds_used","updated_at"]
+      };
+      const requiredTables = Object.keys(requiredColumns);
       let databaseReady = false;
       let missingTables = requiredTables;
+      const missingColumns = [];
       if (env.DB) {
         try {
           const result = await env.DB.prepare(
@@ -340,7 +352,16 @@ export default {
           ).bind(...requiredTables).all();
           const found = new Set((result.results || []).map(row => row.name));
           missingTables = requiredTables.filter(name => !found.has(name));
-          databaseReady = missingTables.length === 0;
+          for (const table of requiredTables) {
+            if (found.has(table)) {
+              const info = await env.DB.prepare("PRAGMA table_info(" + table + ")").all();
+              const columns = new Set((info.results || []).map(row => row.name));
+              for (const column of requiredColumns[table]) {
+                if (!columns.has(column)) missingColumns.push(table + "." + column);
+              }
+            }
+          }
+          databaseReady = missingTables.length === 0 && missingColumns.length === 0;
         } catch (error) {
           console.error("AI SHORTS database health check failed:", error);
         }
@@ -351,6 +372,7 @@ export default {
         databaseConfigured: Boolean(env.DB),
         schemaReady: databaseReady,
         missingTables,
+        missingColumns,
         accountApi: Boolean(env.DB) && databaseReady
       });
     }
