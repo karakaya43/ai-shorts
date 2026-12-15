@@ -262,7 +262,7 @@ async function extractLastFrame(videoUrl){
  };
  try{
   const metadata=waitFor("loadedmetadata");
-  video.src=videoUrl;
+  video.src="/api/media?url="+encodeURIComponent(videoUrl);
   await metadata;
   if(!Number.isFinite(video.duration)||video.duration<=0) throw new Error("Video süresi okunamadı.");
   const data=waitFor("seeked");
