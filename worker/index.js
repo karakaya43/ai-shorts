@@ -389,9 +389,9 @@ export default {
         const headers = new Headers();
         const range = request.headers.get("Range");
         if (range) headers.set("Range", range);
-        const upstream = await fetch(mediaUrl.toString(), { method: request.method, headers, redirect: "error" });
+        const upstream = await fetch(mediaUrl.toString(), { method: request.method, headers, redirect: "follow" });
         if (!upstream.ok && upstream.status !== 206) {
-          return new Response("Video dosyası alınamadı.", { status: upstream.status });
+          return new Response("Video kaynağı HTTP "+upstream.status+" yanıtı verdi.", { status: upstream.status });
         }
         const responseHeaders = new Headers({
           "Content-Type": upstream.headers.get("Content-Type") || "video/mp4",
