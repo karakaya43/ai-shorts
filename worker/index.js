@@ -221,7 +221,7 @@ async function passwordHash(password, saltHex) {
   // Use Node.js native PBKDF2 in Workers. This produces the same
   // PBKDF2-HMAC-SHA256 output as the previous WebCrypto implementation,
   // preserving compatibility with existing password hashes.
-  return bytesToHex(pbkdf2Sync(password, salt, 120000, 32, "sha256"));
+  return bytesToHex(pbkdf2Sync(password, salt, 100000, 32, "sha256"));
 }
 function sessionCookie(token, maxAge) {
   return "__Host-ai_shorts_session=" + token + "; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=" + maxAge;
