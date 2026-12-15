@@ -14,5 +14,8 @@
       "database_name": "aishorts-db-k43",
       "database_id": "85556fee-a68d-4d8a-993b-1bca22530a77"
     }
+  ],
+  "compatibility_flags": [
+    "nodejs_compat"
   ]
 }
