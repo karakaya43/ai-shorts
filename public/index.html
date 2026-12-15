@@ -343,6 +343,21 @@ async function generateVideo(){
   status.textContent=lang==="tr"?"Her sahne açıklaması çok uzun. Lütfen kısalt.":"A scene description is too long. Please shorten it.";
   return;
  }
+ // Check the complete selected duration before starting any scene, avoiding partial runs.
+ try{
+  const usageResponse=await fetch("/api/usage",{cache:"no-store",credentials:"same-origin"});
+  const usage=await usageResponse.json();
+  if(!usageResponse.ok) throw new Error(usage.error||"Önce hesabına giriş yapmalısın.");
+  if(usage.plan!=="pro" && Number(usage.freeSecondsRemaining)<targetDuration){
+   status.textContent=lang==="tr"
+    ? `Bu video için ${targetDuration} saniye gerekiyor; kalan ücretsiz hakkın ${Number(usage.freeSecondsRemaining)||0} saniye. Daha kısa süre seç veya Pro üyeliğe geç.`
+    : `This video needs ${targetDuration} seconds; you have ${Number(usage.freeSecondsRemaining)||0} free seconds left. Choose a shorter duration or upgrade to Pro.`;
+   return;
+  }
+ }catch(error){
+  status.textContent=(lang==="tr"?"Kontrol hatası: ":"Check failed: ")+error.message;
+  return;
+ }
  if(sceneCount>1 && !confirm(lang==="tr"?`${sceneCount} ayrı video üretilecek. Her sahne Replicate kredisi kullanır. Devam edilsin mi?`:`${sceneCount} separate videos will be generated. Each scene uses Replicate credits. Continue?`)) return;
  button.disabled=true;
  generatedSceneUrls=[];
