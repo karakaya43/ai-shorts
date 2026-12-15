@@ -340,7 +340,7 @@ async function mergeGeneratedScenes(){
   status.textContent=lang==="tr"?"MP4 birleştirme motoru yükleniyor...":"Loading MP4 merge engine...";
   const {FFmpeg}=await import("https://cdn.jsdelivr.net/npm/@ffmpeg/ffmpeg@0.12.10/dist/esm/index.js");
   const {toBlobURL}=await import("https://cdn.jsdelivr.net/npm/@ffmpeg/util@0.12.2/dist/esm/index.js");
-  const base="https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.6/dist/umd";
+  const base="https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.10/dist/esm";
   const ffmpeg=new FFmpeg();
   ffmpeg.on("log",({message})=>{
    if(message)status.textContent=(lang==="tr"?"Motor: ":"Engine: ")+message.slice(0,110);
