@@ -1,0 +1,53 @@
+name: Validate AI SHORTS
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  syntax:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check Worker JavaScript
+        run: node --check worker/index.js
+      - name: Check browser JavaScript
+        run: |
+          python3 - <<'PY'
+          from html.parser import HTMLParser
+          from pathlib import Path
+
+          class Scripts(HTMLParser):
+              def __init__(self):
+                  super().__init__()
+                  self.active = False
+                  self.parts = []
+                  self.current = []
+
+              def handle_starttag(self, tag, attrs):
+                  if tag == "script":
+                      self.active = True
+                      self.current = []
+
+              def handle_data(self, data):
+                  if self.active:
+                      self.current.append(data)
+
+              def handle_endtag(self, tag):
+                  if tag == "script" and self.active:
+                      self.parts.append("".join(self.current))
+                      self.active = False
+
+          parser = Scripts()
+          parser.feed(Path("public/index.html").read_text(encoding="utf-8"))
+          scripts = [item for item in parser.parts if item.strip()]
+          if not scripts:
+              raise SystemExit("No inline browser script found")
+          Path("/tmp/ai-shorts-browser.js").write_text("\n".join(scripts), encoding="utf-8")
+          PY
+          node --check /tmp/ai-shorts-browser.js
