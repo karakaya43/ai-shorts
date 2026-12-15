@@ -181,7 +181,10 @@ async function accountAction(action){
   if(action!=="logout")options.body=JSON.stringify({email,password});
   const response=await fetch("/api/auth/"+action,options);
   const data=await response.json();
-  if(!response.ok)throw new Error(data.error||"İşlem tamamlanamadı.");
+  if(!response.ok){
+   const details=[data.error||"İşlem tamamlanamadı.",data.code?("Kod: "+data.code):"",data.diagnostic?("Ayrıntı: "+data.diagnostic):"",data.hint?("Kontrol: "+data.hint):""].filter(Boolean).join(" — ");
+   throw new Error(details);
+  }
   if(action==="logout")label.textContent=lang==="tr"?"Çıkış yapıldı.":"Signed out.";
   else document.getElementById("accountPassword").value="";
   await refreshAccount();
