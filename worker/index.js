@@ -66,16 +66,6 @@ async function createVideo(request, env) {
   const requestedSeconds = Number(body.duration || 6);
   if (requestedSeconds !== 6) return json({ error: "Bu üretim modeli şu anda sahne başına 6 saniye destekliyor." }, 400);
 
-  if (!isPro) {
-    const reservation = await env.DB.prepare(
-      "INSERT INTO video_usage (user_id, free_seconds_used) VALUES (?, 6) ON CONFLICT(user_id) DO UPDATE SET free_seconds_used=free_seconds_used+6 WHERE free_seconds_used+6<=30"
-    ).bind(user.id).run();
-    if (!reservation.meta || reservation.meta.changes !== 1) {
-      const usage = await env.DB.prepare("SELECT free_seconds_used FROM video_usage WHERE user_id=?").bind(user.id).first();
-      return json({ error: "Ücretsiz 30 saniyelik video hakkın doldu.", freeSecondsUsed: usage?.free_seconds_used || 0, freeSecondsRemaining: 0 }, 403);
-    }
-  }
-
   const fullPrompt = [
     prompt,
     styles[body.style] || styles.realistic,
@@ -83,11 +73,7 @@ async function createVideo(request, env) {
     "Create a coherent short video."
   ].join(", ");
 
-  const input = {
-    prompt: fullPrompt,
-    prompt_optimizer: true
-  };
-
+  const input = { prompt: fullPrompt, prompt_optimizer: true };
   if (body.firstFrameImage !== undefined) {
     if (
       typeof body.firstFrameImage !== "string" ||
@@ -99,30 +85,70 @@ async function createVideo(request, env) {
     input.first_frame_image = body.firstFrameImage;
   }
 
-  const upstream = await fetch("https://api.replicate.com/v1/models/minimax/video-01/predictions", {
-    method: "POST",
-    headers: {
-      "Authorization": "Bearer " + env.REPLICATE_API_TOKEN,
-      "Content-Type": "application/json",
-      "Prefer": "wait=1"
-    },
-    body: JSON.stringify({ input })
-  });
+  // Reserve one 6-second scene only after every local validation has passed.
+  if (!isPro) {
+    const reservation = await env.DB.prepare(
+      "INSERT INTO video_usage (user_id, free_seconds_used) VALUES (?, 6) ON CONFLICT(user_id) DO UPDATE SET free_seconds_used=free_seconds_used+6, updated_at=CURRENT_TIMESTAMP WHERE free_seconds_used+6<=30"
+    ).bind(user.id).run();
+    if (!reservation.meta || reservation.meta.changes !== 1) {
+      const usage = await env.DB.prepare("SELECT free_seconds_used FROM video_usage WHERE user_id=?").bind(user.id).first();
+      const used = usage?.free_seconds_used || 0;
+      return json({ error: "Ücretsiz 30 saniyelik video hakkın doldu.", freeSecondsUsed: used, freeSecondsRemaining: Math.max(0,30-used) }, 403);
+    }
+  }
+
+  const releaseReservation = async () => {
+    if (!isPro) {
+      await env.DB.prepare(
+        "UPDATE video_usage SET free_seconds_used=MAX(0,free_seconds_used-6), updated_at=CURRENT_TIMESTAMP WHERE user_id=?"
+      ).bind(user.id).run();
+    }
+  };
+
+  let upstream;
+  try {
+    upstream = await fetch("https://api.replicate.com/v1/models/minimax/video-01/predictions", {
+      method: "POST",
+      headers: {
+        "Authorization": "Bearer " + env.REPLICATE_API_TOKEN,
+        "Content-Type": "application/json",
+        "Prefer": "wait=1"
+      },
+      body: JSON.stringify({ input })
+    });
+  } catch (error) {
+    await releaseReservation();
+    console.error("AI SHORTS Replicate network error:", error);
+    return json({ error: "AI video servisine bağlanılamadı. Kullanım hakkın geri yüklendi." }, 502);
+  }
 
   const data = await upstream.json().catch(() => ({}));
   if (!upstream.ok || !data.id) {
-    if (!isPro) await env.DB.prepare("UPDATE video_usage SET free_seconds_used=MAX(0,free_seconds_used-6) WHERE user_id=?").bind(user.id).run();
+    await releaseReservation();
     return json({
       error: providerErrorMessage(data.detail || data.error || "AI servisi üretim kimliği döndürmedi."),
       provider_status: upstream.status
     }, 502);
   }
 
-  await env.DB.prepare(
-    "INSERT INTO generation_jobs (id,user_id,provider_prediction_id,status,prompt,credits_charged) VALUES (?,?,?,?,?,?)"
-  ).bind(crypto.randomUUID(), user.id, data.id, data.status || "starting", prompt, isPro ? 0 : 6).run();
+  try {
+    await env.DB.prepare(
+      "INSERT INTO generation_jobs (id,user_id,provider_prediction_id,status,prompt,credits_charged) VALUES (?,?,?,?,?,?)"
+    ).bind(crypto.randomUUID(), user.id, data.id, data.status || "starting", prompt, isPro ? 0 : 6).run();
+  } catch (error) {
+    await releaseReservation();
+    console.error("AI SHORTS generation job persistence error:", error);
+    return json({ error: "Üretim işi kaydedilemedi; ücretsiz kullanım hakkın geri yüklendi." }, 500);
+  }
 
-  return json({ id: data.id, status: data.status || "starting", freeSecondsUsed: isPro ? null : true }, 202);
+  const usage = !isPro ? await env.DB.prepare("SELECT free_seconds_used FROM video_usage WHERE user_id=?").bind(user.id).first() : null;
+  const used = usage?.free_seconds_used ?? null;
+  return json({
+    id: data.id,
+    status: data.status || "starting",
+    freeSecondsUsed: used,
+    freeSecondsRemaining: used === null ? null : Math.max(0,30-used)
+  }, 202);
 }
 
 async function getVideoStatus(request, id, env) {
@@ -150,13 +176,19 @@ async function getVideoStatus(request, id, env) {
   const outputUrl = Array.isArray(data.output) ? (data.output[0] || null) : (typeof data.output === "string" ? data.output : null);
   if (data.status === "failed" || data.status === "canceled") {
     const charged = Number(owned.credits_charged) || 0;
-    const refund = await env.DB.prepare(
-      "UPDATE generation_jobs SET status=?, credits_charged=0, updated_at=CURRENT_TIMESTAMP WHERE provider_prediction_id=? AND user_id=? AND credits_charged>0"
-    ).bind(data.status, id, user.id).run();
-    if (charged > 0 && refund.meta && refund.meta.changes === 1) {
+    if (charged > 0) {
+      const refund = await env.DB.prepare(
+        "UPDATE generation_jobs SET status=?, credits_charged=0, updated_at=CURRENT_TIMESTAMP WHERE provider_prediction_id=? AND user_id=? AND credits_charged>0"
+      ).bind(data.status, id, user.id).run();
+      if (refund.meta && refund.meta.changes === 1) {
+        await env.DB.prepare(
+          "UPDATE video_usage SET free_seconds_used=MAX(0,free_seconds_used-?), updated_at=CURRENT_TIMESTAMP WHERE user_id=?"
+        ).bind(charged, user.id).run();
+      }
+    } else {
       await env.DB.prepare(
-        "UPDATE video_usage SET free_seconds_used=MAX(0,free_seconds_used-?), updated_at=CURRENT_TIMESTAMP WHERE user_id=?"
-      ).bind(charged, user.id).run();
+        "UPDATE generation_jobs SET status=?, updated_at=CURRENT_TIMESTAMP WHERE provider_prediction_id=? AND user_id=?"
+      ).bind(data.status, id, user.id).run();
     }
   } else {
     await env.DB.prepare(
