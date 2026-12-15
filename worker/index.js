@@ -1,3 +1,5 @@
+import { pbkdf2Sync } from "node:crypto";
+
 const json = (data, status = 200) =>
   new Response(JSON.stringify(data), {
     status,
@@ -216,18 +218,10 @@ async function sha256Hex(value) {
 }
 async function passwordHash(password, saltHex) {
   const salt = Uint8Array.from(saltHex.match(/.{2}/g), x => parseInt(x, 16));
-  let key;
-  try {
-    key = await crypto.subtle.importKey("raw", new TextEncoder().encode(password), {name:"PBKDF2"}, false, ["deriveBits"]);
-  } catch (error) {
-    throw new Error("PBKDF2_IMPORT:" + (error?.name || "UnknownError"));
-  }
-  try {
-    const bits = await crypto.subtle.deriveBits({name:"PBKDF2",salt:new Uint8Array(salt).buffer,iterations:120000,hash:"SHA-256"}, key, 256);
-    return bytesToHex(bits);
-  } catch (error) {
-    throw new Error("PBKDF2_DERIVE:" + (error?.name || "UnknownError"));
-  }
+  // Use Node.js native PBKDF2 in Workers. This produces the same
+  // PBKDF2-HMAC-SHA256 output as the previous WebCrypto implementation,
+  // preserving compatibility with existing password hashes.
+  return bytesToHex(pbkdf2Sync(password, salt, 120000, 32, "sha256"));
 }
 function sessionCookie(token, maxAge) {
   return "__Host-ai_shorts_session=" + token + "; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=" + maxAge;
