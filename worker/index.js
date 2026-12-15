@@ -380,6 +380,39 @@ export default {
       });
     }
 
+    if (url.pathname === "/api/media" && (request.method === "GET" || request.method === "HEAD")) {
+      try {
+        const mediaUrl = new URL(url.searchParams.get("url") || "");
+        if (mediaUrl.protocol !== "https:" || mediaUrl.hostname !== "replicate.delivery" || mediaUrl.username || mediaUrl.password) {
+          return new Response("Geçersiz medya adresi.", { status: 400 });
+        }
+        const headers = new Headers();
+        const range = request.headers.get("Range");
+        if (range) headers.set("Range", range);
+        const upstream = await fetch(mediaUrl.toString(), { method: request.method, headers, redirect: "error" });
+        if (!upstream.ok && upstream.status !== 206) {
+          return new Response("Video dosyası alınamadı.", { status: upstream.status });
+        }
+        const responseHeaders = new Headers({
+          "Content-Type": upstream.headers.get("Content-Type") || "video/mp4",
+          "Cache-Control": "private, max-age=300",
+          "Accept-Ranges": upstream.headers.get("Accept-Ranges") || "bytes",
+          "X-Content-Type-Options": "nosniff"
+        });
+        for (const name of ["Content-Length", "Content-Range", "Last-Modified", "ETag"]) {
+          const value = upstream.headers.get(name);
+          if (value) responseHeaders.set(name, value);
+        }
+        return new Response(request.method === "HEAD" ? null : upstream.body, {
+          status: upstream.status,
+          headers: responseHeaders
+        });
+      } catch (error) {
+        console.error("AI SHORTS media proxy error:", error);
+        return new Response("Video referansı okunamadı.", { status: 502 });
+      }
+    }
+
     if (url.pathname === "/api/generate" && request.method === "POST") {
       try {
         return await createVideo(request, env);
