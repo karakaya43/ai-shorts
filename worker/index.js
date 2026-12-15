@@ -93,7 +93,7 @@ async function createVideo(request, env) {
       body.referenceImages.some(image =>
         typeof image !== "string" ||
         image.length > 240000 ||
-        !/^data:image\\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(image)
+        !/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(image)
       )
     ) {
       return json({ error: "Karakter / mekân referans görselleri geçersiz veya çok büyük." }, 400);
