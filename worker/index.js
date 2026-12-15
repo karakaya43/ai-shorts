@@ -440,3 +440,5 @@ export default {
     });
   }
 };
+
+// Deployment marker: publish the matching scene-continuity and MP4-merge frontend assets.
