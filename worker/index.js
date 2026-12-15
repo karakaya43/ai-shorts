@@ -297,7 +297,14 @@ export default {
       try { return await authRoute(request, env, url.pathname); }
       catch (error) {
         console.error("AI SHORTS auth route failure:", error);
-        return authJson({error:"Hesap işlemi sırasında sunucu hatası oluştu. Cloudflare Logs bölümünde ayrıntı kaydedildi.",code:"AUTH_INTERNAL_ERROR"},500);
+        // Return a non-sensitive diagnostic category so production failures
+        // can be identified without exposing stack traces or credentials.
+        const diagnostic = error && typeof error.name === "string" ? error.name : "UnknownError";
+        return authJson({
+          error:"Hesap işlemi sırasında sunucu hatası oluştu.",
+          code:"AUTH_INTERNAL_ERROR",
+          diagnostic
+        },500);
       }
     }
 
